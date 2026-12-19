@@ -19,9 +19,11 @@ import {
   buildFeedCacheKey,
   getCachedFeed,
   invalidateVideosCache,
+  patchScoresBatchInCache,
   patchVideoVoteInCache,
   setCachedFeed,
 } from '@/lib/client-cache';
+import { useRealtimeVotes } from '@/hooks/useRealtimeVotes';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { AdminEditModal, EditableVideo } from '@/components/AdminEditModal';
 import { VideoCard } from '@/components/VideoCard';
@@ -230,6 +232,68 @@ function HomeFeedContent() {
     patchVideoVoteInCache(videoId, update);
   };
 
+  const videoIdsKey = videos.map((v) => v.id).join(',');
+
+  useRealtimeVotes({
+    videoIdsKey,
+    includeStats: true,
+    onSync: (payload) => {
+      const deletedSet = new Set(payload.deletedIds);
+      setVideos((prev) =>
+        prev
+          .filter((v) => !deletedSet.has(v.id))
+          .map((v) => {
+            const snap = payload.scores[v.id];
+            return snap ? { ...v, ...snap } : v;
+          })
+      );
+      setSelectedVideo((prev) => {
+        if (!prev) return null;
+        if (deletedSet.has(prev.id)) return null;
+        const snap = payload.scores[prev.id];
+        return snap ? { ...prev, ...snap } : prev;
+      });
+      if (payload.stats) {
+        setStats(payload.stats);
+      }
+      patchScoresBatchInCache(payload.scores, payload.deletedIds, payload.stats);
+    },
+    onBroadcastVote: (videoId, update) => {
+      setVideos((prev) =>
+        prev.map((v) =>
+          v.id === videoId
+            ? {
+                ...v,
+                score: update.score,
+                bomCount: update.bomCount,
+                medioCount: update.medioCount,
+                ruimCount: update.ruimCount,
+                totalVotes: update.totalVotes,
+                userVote: update.userVote,
+              }
+            : v
+        )
+      );
+      setSelectedVideo((prev) =>
+        prev && prev.id === videoId
+          ? {
+              ...prev,
+              score: update.score,
+              bomCount: update.bomCount,
+              medioCount: update.medioCount,
+              ruimCount: update.ruimCount,
+              totalVotes: update.totalVotes,
+              userVote: update.userVote,
+            }
+          : prev
+      );
+      setStats((prev) => ({
+        ...prev,
+        totalVotes: Math.max(0, prev.totalVotes + (update.deltaTotalVotes ?? 0)),
+      }));
+    },
+  });
+
   const handleVideoEdited = (updated: {
     id: number;
     title: string;
@@ -320,9 +384,15 @@ function HomeFeedContent() {
             <div className="lg:col-span-4">
               <div className="card-brutal bg-white rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between border-b-2 border-dashed border-[#0D0D0D]/30 pb-2">
-                  <span className="font-display text-xs uppercase text-neutral-600">
-                    Placar da Comunidade
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-display text-xs uppercase text-neutral-600">
+                      Placar da Comunidade
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-green-700 bg-green-100 border border-green-600 px-1.5 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-green-600 animate-pulse" />
+                      Ao vivo
+                    </span>
+                  </div>
                   <Flame className="w-4 h-4 text-red-600" />
                 </div>
                 <div className="grid grid-cols-2 gap-3">

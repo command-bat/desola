@@ -9,10 +9,12 @@ import {
   buildRankingCacheKey,
   getCachedMemberStats,
   getCachedRanking,
+  patchScoresBatchInCache,
   patchVideoVoteInCache,
   setCachedMemberStats,
   setCachedRanking,
 } from '@/lib/client-cache';
+import { useRealtimeVotes } from '@/hooks/useRealtimeVotes';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { MemberBadge } from '@/components/MemberBadge';
 import { VideoModal } from '@/components/VideoModal';
@@ -156,8 +158,8 @@ function RankingContent() {
   };
 
   const handleVoteSuccess = (videoId: number, update: VoteUpdate) => {
-    setVideos((prev) =>
-      prev.map((v) =>
+    const applyUpdate = (list: VideoItem[]) => {
+      const mapped = list.map((v) =>
         v.id === videoId
           ? {
               ...v,
@@ -169,8 +171,16 @@ function RankingContent() {
               userVote: update.userVote,
             }
           : v
-      )
-    );
+      );
+      if (page === 1) {
+        return [...mapped]
+          .sort((a, b) => b.score - a.score || b.bomCount - a.bomCount)
+          .map((v, idx) => ({ ...v, rank: idx + 1 }));
+      }
+      return mapped;
+    };
+
+    setVideos(applyUpdate);
     setSelectedVideo((prev) =>
       prev && prev.id === videoId
         ? {
@@ -186,6 +196,58 @@ function RankingContent() {
     );
     patchVideoVoteInCache(videoId, update);
   };
+
+  const videoIdsKey = videos.map((v) => v.id).join(',');
+
+  useRealtimeVotes({
+    videoIdsKey,
+    includeMemberStats: true,
+    onSync: (payload) => {
+      const deletedSet = new Set(payload.deletedIds);
+      setVideos((prev) => {
+        const updated = prev
+          .filter((v) => !deletedSet.has(v.id))
+          .map((v) => {
+            const snap = payload.scores[v.id];
+            return snap ? { ...v, ...snap } : v;
+          });
+        if (page === 1) {
+          return [...updated]
+            .sort((a, b) => b.score - a.score || b.bomCount - a.bomCount)
+            .map((v, idx) => ({ ...v, rank: idx + 1 }));
+        }
+        return updated;
+      });
+      setSelectedVideo((prev) => {
+        if (!prev) return null;
+        if (deletedSet.has(prev.id)) return null;
+        const snap = payload.scores[prev.id];
+        return snap ? { ...prev, ...snap } : prev;
+      });
+      if (payload.memberStats) {
+        setMemberStats(payload.memberStats);
+        setCachedMemberStats(payload.memberStats);
+      }
+      patchScoresBatchInCache(payload.scores, payload.deletedIds);
+    },
+    onBroadcastVote: (videoId, update) => {
+      setVideos((prev) =>
+        prev.map((v) =>
+          v.id === videoId
+            ? {
+                ...v,
+                score: update.score,
+                bomCount: update.bomCount,
+                medioCount: update.medioCount,
+                ruimCount: update.ruimCount,
+                totalVotes: update.totalVotes,
+                userVote: update.userVote,
+              }
+            : v
+        )
+      );
+    },
+  });
 
   const isFirstPage = page === 1;
   const top3 = isFirstPage ? videos.slice(0, 3) : [];

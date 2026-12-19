@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { MinusCircle, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { AUTH_VOTE_POINTS, GUEST_VOTE_POINTS, VoteType } from '@/lib/constants';
+import { broadcastVoteUpdate } from '@/lib/client-cache';
 import { getDeviceHash } from '@/lib/device';
 import { useAuth } from './AuthProvider';
 import { VoteUpdate } from '@/types/video';
@@ -20,6 +21,7 @@ interface VoteControlsProps {
 
 export function VoteControls({
   videoId,
+  score,
   bomCount,
   medioCount,
   ruimCount,
@@ -33,10 +35,71 @@ export function VoteControls({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const buildOptimisticUpdate = (nextType: VoteType): VoteUpdate => {
+    const prevScore = score;
+    let nextBom = bomCount;
+    let nextMedio = medioCount;
+    let nextRuim = ruimCount;
+    let nextScore = prevScore;
+    let nextUserVote: VoteType | null = nextType;
+    let deltaTotalVotes = 0;
+
+    const decPrev = (t: VoteType) => {
+      if (t === 'BOM') nextBom = Math.max(0, nextBom - 1);
+      else if (t === 'MEDIO') nextMedio = Math.max(0, nextMedio - 1);
+      else nextRuim = Math.max(0, nextRuim - 1);
+    };
+
+    const incNext = (t: VoteType) => {
+      if (t === 'BOM') nextBom++;
+      else if (t === 'MEDIO') nextMedio++;
+      else nextRuim++;
+    };
+
+    if (!userVote) {
+      incNext(nextType);
+      nextScore += weights[nextType];
+      deltaTotalVotes = 1;
+    } else if (userVote === nextType) {
+      decPrev(userVote);
+      nextScore -= weights[userVote];
+      nextUserVote = null;
+      deltaTotalVotes = -1;
+    } else {
+      decPrev(userVote);
+      incNext(nextType);
+      nextScore += weights[nextType] - weights[userVote];
+      deltaTotalVotes = 0;
+    }
+
+    return {
+      score: nextScore,
+      bomCount: nextBom,
+      medioCount: nextMedio,
+      ruimCount: nextRuim,
+      totalVotes: nextBom + nextMedio + nextRuim,
+      userVote: nextUserVote,
+      deltaTotalVotes,
+    };
+  };
+
   const handleVote = async (voteType: VoteType) => {
     if (submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
+
+    const snapshot: VoteUpdate = {
+      score,
+      bomCount,
+      medioCount,
+      ruimCount,
+      totalVotes: bomCount + medioCount + ruimCount,
+      userVote,
+      deltaTotalVotes: 0,
+    };
+
+    const optimistic = buildOptimisticUpdate(voteType);
+    onVoted?.(optimistic);
 
     try {
       const deviceHash = await getDeviceHash();
@@ -48,22 +111,28 @@ export function VoteControls({
 
       const data = await res.json();
       if (!res.ok) {
+        onVoted?.({ ...snapshot, deltaTotalVotes: -(optimistic.deltaTotalVotes ?? 0) });
         setErrorMsg(data.error || 'Não foi possível registrar o voto.');
         return;
       }
 
-      if (onVoted) {
-        onVoted({
-          score: data.score,
-          bomCount: data.bomCount,
-          medioCount: data.medioCount,
-          ruimCount: data.ruimCount,
-          totalVotes: data.totalVotes,
-          userVote: data.userVote ?? null,
-          deltaTotalVotes: data.deltaTotalVotes ?? 0,
-        });
-      }
+      const serverUpdate: VoteUpdate = {
+        score: data.score,
+        bomCount: data.bomCount,
+        medioCount: data.medioCount,
+        ruimCount: data.ruimCount,
+        totalVotes: data.totalVotes,
+        userVote: data.userVote ?? null,
+        deltaTotalVotes: (data.deltaTotalVotes ?? 0) - (optimistic.deltaTotalVotes ?? 0),
+      };
+      onVoted?.(serverUpdate);
+
+      broadcastVoteUpdate(videoId, {
+        ...serverUpdate,
+        deltaTotalVotes: data.deltaTotalVotes ?? 0,
+      });
     } catch {
+      onVoted?.({ ...snapshot, deltaTotalVotes: -(optimistic.deltaTotalVotes ?? 0) });
       setErrorMsg('Erro de conexão ao votar.');
     } finally {
       setSubmitting(false);

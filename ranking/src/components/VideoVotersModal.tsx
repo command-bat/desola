@@ -43,28 +43,37 @@ export function VideoVotersModal({ video, onClose }: VideoVotersModalProps) {
     setError(null);
     setFilter('ALL');
 
-    fetch(`/api/videos/${video.id}/votes`, { cache: 'no-store' })
-      .then(async (res) => {
+    const loadVoters = async (silent: boolean) => {
+      if (silent && typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      try {
+        const res = await fetch(`/api/videos/${video.id}/votes`, { cache: 'no-store' });
         const data = await res.json();
         if (!active) return;
         if (!res.ok) {
-          setError(data.error || 'Erro ao carregar votantes.');
-          setVotes([]);
-          setSummary(null);
+          if (!silent) {
+            setError(data.error || 'Erro ao carregar votantes.');
+            setVotes([]);
+            setSummary(null);
+          }
           return;
         }
         setVotes(data.votes || []);
         setSummary(data.summary || null);
-      })
-      .catch(() => {
-        if (active) setError('Erro de conexão ao buscar votantes.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      } catch {
+        if (active && !silent) setError('Erro de conexão ao buscar votantes.');
+      } finally {
+        if (active && !silent) setLoading(false);
+      }
+    };
+
+    loadVoters(false);
+    const timer = window.setInterval(() => loadVoters(true), 5000);
 
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, [video]);
 

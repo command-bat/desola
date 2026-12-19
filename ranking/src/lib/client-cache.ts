@@ -234,3 +234,74 @@ export function patchVideoVoteInCache(videoId: number, update: VoteUpdate): void
 
   removeEntry('ranking:memberStats');
 }
+
+export interface ScoreSnapshot {
+  score: number;
+  bomCount: number;
+  medioCount: number;
+  ruimCount: number;
+  totalVotes: number;
+}
+
+export function patchScoresBatchInCache(
+  scoresMap: Record<number, ScoreSnapshot>,
+  deletedIds: number[] = [],
+  stats?: { totalVideos: number; totalVotes: number; topVideoTitle: string | null }
+): void {
+  const deletedSet = new Set(deletedIds);
+
+  const applyList = (list: VideoItem[]): VideoItem[] =>
+    list
+      .filter((v) => !deletedSet.has(v.id))
+      .map((v) => {
+        const snap = scoresMap[v.id];
+        return snap ? { ...v, ...snap } : v;
+      });
+
+  if (typeof window !== 'undefined') {
+    try {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const fullKey = window.localStorage.key(i);
+        if (!fullKey) continue;
+
+        if (fullKey.startsWith(`${CACHE_PREFIX}feed:`)) {
+          const raw = window.localStorage.getItem(fullKey);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw) as CachedFeedData;
+          if (!Array.isArray(parsed.videos)) continue;
+          const next: CachedFeedData = {
+            ...parsed,
+            videos: applyList(parsed.videos),
+            stats: stats ?? parsed.stats,
+          };
+          window.localStorage.setItem(fullKey, JSON.stringify(next));
+          memoryCache.set(fullKey, next);
+        } else if (fullKey.startsWith(`${CACHE_PREFIX}ranking:`) && !fullKey.endsWith('memberStats')) {
+          const raw = window.localStorage.getItem(fullKey);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw) as CachedRankingData;
+          if (!Array.isArray(parsed.videos)) continue;
+          const next: CachedRankingData = {
+            ...parsed,
+            videos: applyList(parsed.videos),
+          };
+          window.localStorage.setItem(fullKey, JSON.stringify(next));
+          memoryCache.set(fullKey, next);
+        }
+      }
+    } catch {
+      // Ignora
+    }
+  }
+}
+
+export function broadcastVoteUpdate(videoId: number, update: VoteUpdate): void {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel('desola-votes');
+    channel.postMessage({ type: 'vote-updated', videoId, update });
+    channel.close();
+  } catch {
+    // Ignora
+  }
+}
