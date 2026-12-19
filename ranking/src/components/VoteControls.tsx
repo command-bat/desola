@@ -144,13 +144,17 @@ export function VoteControls({
   };
 
   return (
-    <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
-      <div className={compact ? 'grid grid-cols-3 gap-1.5' : 'grid grid-cols-3 gap-2'}>
+    <div>
+      <div
+        className={`grid grid-cols-3 transition-all duration-300 ease-out ${
+          compact ? 'gap-1.5' : 'gap-2'
+        }`}
+      >
         <button
           type="button"
           disabled={submitting}
           onClick={() => handleVote('BOM')}
-          className={`btn-brutal flex flex-col items-center justify-center ${
+          className={`btn-brutal flex flex-col items-center justify-center transition-[padding] duration-300 ease-out ${
             compact ? 'py-1.5 px-1' : 'py-2 px-1.5'
           } rounded-md text-xs font-bold cursor-pointer ${
             userVote === 'BOM'
@@ -231,23 +235,32 @@ export function VoteControls({
         </button>
       </div>
 
-      {!compact && userVote && (
-        <p className="text-[11px] font-bold text-neutral-600 text-center">
-          Você votou: <span className="uppercase text-[#0D0D0D]">{userVote}</span>{' '}
-          <span className="font-normal">(clique novamente para remover)</span>
-        </p>
-      )}
-      {!compact && !isLogged && (
-        <p className="text-[10px] text-neutral-500 text-center">
-          Visitante (+1 / 0 / -1) &middot;{' '}
-          <Link href="/login" className="font-bold underline hover:text-[#0D0D0D]">
-            Entre na conta
-          </Link>{' '}
-          para valer +2 / +1 / -2
-        </p>
-      )}
+      <div
+        aria-hidden={compact}
+        className={`grid transition-[grid-template-rows,opacity,margin] duration-300 ease-out ${
+          compact ? 'grid-rows-[0fr] opacity-0 mt-0 pointer-events-none' : 'grid-rows-[1fr] opacity-100 mt-2'
+        }`}
+      >
+        <div className="overflow-hidden space-y-1">
+          {userVote && (
+            <p className="text-[11px] font-bold text-neutral-600 text-center">
+              Você votou: <span className="uppercase text-[#0D0D0D]">{userVote}</span>{' '}
+              <span className="font-normal">(clique novamente para remover)</span>
+            </p>
+          )}
+          {!isLogged && (
+            <p className="text-[10px] text-neutral-500 text-center">
+              Visitante (+1 / 0 / -1) &middot;{' '}
+              <Link href="/login" className="font-bold underline hover:text-[#0D0D0D]">
+                Entre na conta
+              </Link>{' '}
+              para valer +2 / +1 / -2
+            </p>
+          )}
+        </div>
+      </div>
       {errorMsg && (
-        <p className="text-[11px] font-bold text-red-600 text-center">{errorMsg}</p>
+        <p className="text-[11px] font-bold text-red-600 text-center mt-1.5">{errorMsg}</p>
       )}
     </div>
   );

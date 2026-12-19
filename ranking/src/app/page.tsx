@@ -28,13 +28,13 @@ import {
 import { useRealtimeVotes } from '@/hooks/useRealtimeVotes';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { AdminEditModal, EditableVideo } from '@/components/AdminEditModal';
+import { useCardView } from '@/components/CardViewProvider';
 import { VideoCard } from '@/components/VideoCard';
 import { VideoModal } from '@/components/VideoModal';
 import { VideoVotersModal } from '@/components/VideoVotersModal';
 
 type SortOption = 'newest' | 'oldest' | 'most_points' | 'least_points';
 const PAGE_SIZE = 9;
-const COMPACT_PREF_KEY = 'desola:v1:ui:compact';
 
 function HomeFeedContent() {
   const router = useRouter();
@@ -62,29 +62,11 @@ function HomeFeedContent() {
   const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
   const [editingVideo, setEditingVideo] = useState<EditableVideo | null>(null);
   const [votersVideo, setVotersVideo] = useState<{ id: number; title: string } | null>(null);
-  const [compactCards, setCompactCards] = useState(false);
-  const [compactVersion, setCompactVersion] = useState(0);
-
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(COMPACT_PREF_KEY) === '1') {
-        setCompactCards(true);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
-  const handleToggleCompactCards = () => {
-    const next = !compactCards;
-    setCompactCards(next);
-    setCompactVersion((v) => v + 1);
-    try {
-      window.localStorage.setItem(COMPACT_PREF_KEY, next ? '1' : '0');
-    } catch {
-      // Ignore storage errors
-    }
-  };
+  const {
+    isCompactDefault: compactCards,
+    syncVersion: compactVersion,
+    toggleCardViewMode: handleToggleCompactCards,
+  } = useCardView();
 
   const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Trophy, User, Users, X } from 'lucide-react';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { useAuth } from './AuthProvider';
+import { DesolaVideoPlayer } from './DesolaVideoPlayer';
 import { MemberBadge } from './MemberBadge';
 import { VoteControls } from './VoteControls';
 import { VideoVotersModal } from './VideoVotersModal';
@@ -51,16 +52,11 @@ export function VideoModal({ video, onClose, onVoteSuccess }: VideoModalProps) {
             </button>
           </div>
 
-          <div className="aspect-video bg-black">
-            <video
-              src={video.videoUrl}
-              poster={video.thumbnailUrl || undefined}
-              controls
-              autoPlay
-              playsInline
-              className="w-full h-full object-contain"
-            />
-          </div>
+          <DesolaVideoPlayer
+            src={video.videoUrl}
+            poster={video.thumbnailUrl || undefined}
+            autoPlay
+          />
 
           <div className="p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">

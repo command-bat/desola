@@ -43,3 +43,46 @@
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0px #0D0D0D;
 }
+
+input[type='range'].desola-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  border: 1.5px solid #0D0D0D;
+  cursor: pointer;
+}
+
+input[type='range'].desola-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #FFD600;
+  border: 2px solid #0D0D0D;
+  box-shadow: 1.5px 1.5px 0px #0D0D0D;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+input[type='range'].desola-range::-webkit-slider-thumb:hover,
+input[type='range'].desola-range::-webkit-slider-thumb:active {
+  transform: scale(1.12);
+}
+
+input[type='range'].desola-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #FFD600;
+  border: 2px solid #0D0D0D;
+  box-shadow: 1.5px 1.5px 0px #0D0D0D;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+input[type='range'].desola-range::-moz-range-thumb:hover,
+input[type='range'].desola-range::-moz-range-thumb:active {
+  transform: scale(1.12);
+}

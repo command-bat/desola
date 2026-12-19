@@ -20,9 +20,7 @@ export function Footer() {
               </div>
             </div>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Envie seu clipe ou momento favorito dos vídeos do De Sola e vote nos melhores: logados
-              valem <strong className="text-white">+2 / +1 / -2</strong> e visitantes valem{' '}
-              <strong className="text-white">+1 / 0 / -1</strong>. A comunidade decide o ranking!
+              Envie seu clipe ou momento favorito dos vídeos do De Sola e vote nos melhores. A comunidade decide o ranking!
             </p>
           </div>
 
@@ -83,7 +81,7 @@ export function Footer() {
               <ExternalLink className="w-3 h-3" />
             </a>
           </span>
-          <span>Gil &bull; Certezas &bull; Piero &bull; Walace &bull; Capita &bull; VSR &bull; Octavio</span>
+          {/* <span>Gil &bull; Certezas &bull; Piero &bull; Walace &bull; Capita &bull; VSR &bull; Octavio</span> */}
         </div>
       </div>
     </footer>

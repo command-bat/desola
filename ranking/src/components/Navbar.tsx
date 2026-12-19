@@ -3,13 +3,15 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Flame, LogOut, Menu, Scissors, ShieldAlert, Trophy, Upload, User, X } from 'lucide-react';
+import { Flame, LayoutGrid, LogOut, Menu, Rows3, Scissors, ShieldAlert, Trophy, Upload, User, X } from 'lucide-react';
 import { useAuth } from './AuthProvider';
+import { useCardView } from './CardViewProvider';
 
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, logout } = useAuth();
+  const { isCompactDefault, setCardViewMode } = useCardView();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -83,8 +85,43 @@ export function Navbar() {
             })}
           </nav>
 
-          {/* Auth Desktop */}
+          {/* Card View Mode + Auth Desktop */}
           <div className="hidden md:flex items-center gap-3">
+            <div
+              role="group"
+              aria-label="Exibição dos cards"
+              className="inline-flex items-center bg-neutral-900 border-2 border-[#FFD600]/70 rounded-md p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setCardViewMode('expanded')}
+                aria-pressed={!isCompactDefault}
+                title="Exibir cards maximizados (completos)"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] uppercase transition-colors ${
+                  !isCompactDefault
+                    ? 'bg-[#FFD600] text-[#0D0D0D] font-display'
+                    : 'text-neutral-300 hover:text-[#FFD600] font-bold'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline">Max</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCardViewMode('compact')}
+                aria-pressed={isCompactDefault}
+                title="Exibir cards minimizados (compactos)"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] uppercase transition-colors ${
+                  isCompactDefault
+                    ? 'bg-[#FFD600] text-[#0D0D0D] font-display'
+                    : 'text-neutral-300 hover:text-[#FFD600] font-bold'
+                }`}
+              >
+                <Rows3 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline">Min</span>
+              </button>
+            </div>
+
             {loading ? (
               <div className="h-9 w-28 bg-neutral-800 animate-pulse rounded-md" />
             ) : user ? (
@@ -156,6 +193,42 @@ export function Navbar() {
                 </Link>
               );
             })}
+
+            <div className="pt-2 border-t border-neutral-800 flex items-center justify-between gap-2 px-1">
+              <span className="text-xs font-bold uppercase text-neutral-400">Cards:</span>
+              <div
+                role="group"
+                aria-label="Exibição dos cards"
+                className="inline-flex items-center bg-neutral-900 border-2 border-[#FFD600]/70 rounded-md p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCardViewMode('expanded')}
+                  aria-pressed={!isCompactDefault}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs uppercase transition-colors ${
+                    !isCompactDefault
+                      ? 'bg-[#FFD600] text-[#0D0D0D] font-display'
+                      : 'text-neutral-300 hover:text-[#FFD600] font-bold'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  Maximizado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCardViewMode('compact')}
+                  aria-pressed={isCompactDefault}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs uppercase transition-colors ${
+                    isCompactDefault
+                      ? 'bg-[#FFD600] text-[#0D0D0D] font-display'
+                      : 'text-neutral-300 hover:text-[#FFD600] font-bold'
+                  }`}
+                >
+                  <Rows3 className="w-3.5 h-3.5" />
+                  Minimizado
+                </button>
+              </div>
+            </div>
 
             <div className="pt-2 border-t border-neutral-800">
               {user ? (

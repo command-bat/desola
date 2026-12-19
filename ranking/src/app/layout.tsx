@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Anton, Archivo_Black, Space_Grotesk } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/components/AuthProvider';
+import { CardViewProvider } from '@/components/CardViewProvider';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 
@@ -41,9 +42,11 @@ export default function RootLayout({
     >
       <body className="min-h-screen flex flex-col bg-halftone text-[#0D0D0D] antialiased">
         <AuthProvider>
-          <Navbar />
-          <main className="flex-1">{children}</main>
-          <Footer />
+          <CardViewProvider>
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </CardViewProvider>
         </AuthProvider>
       </body>
     </html>
