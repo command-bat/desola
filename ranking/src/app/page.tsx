@@ -1,0 +1,363 @@
+'use client';
+
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  ArrowDownUp,
+  Film,
+  Flame,
+  Scissors,
+  Search,
+  Trophy,
+  Upload,
+} from 'lucide-react';
+import { DESOLA_MEMBERS, DesolaMember, VoteType } from '@/lib/constants';
+import { VideoItem } from '@/types/video';
+import { VideoCard } from '@/components/VideoCard';
+import { VideoModal } from '@/components/VideoModal';
+
+type SortOption = 'newest' | 'oldest' | 'most_points' | 'least_points';
+
+function HomeFeedContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const initialSort = (searchParams.get('sort') as SortOption) || 'newest';
+  const initialMember = searchParams.get('member') || 'all';
+  const initialQ = searchParams.get('q') || '';
+
+  const [sort, setSort] = useState<SortOption>(initialSort);
+  const [member, setMember] = useState<string>(initialMember);
+  const [queryInput, setQueryInput] = useState<string>(initialQ);
+  const [appliedQuery, setAppliedQuery] = useState<string>(initialQ);
+
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [stats, setStats] = useState<{
+    totalVideos: number;
+    totalVotes: number;
+    topVideoTitle: string | null;
+  }>({ totalVideos: 0, totalVotes: 0, topVideoTitle: null });
+  const [loading, setLoading] = useState(true);
+  const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
+
+  const fetchVideos = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('sort', sort);
+      if (member !== 'all') params.set('member', member);
+      if (appliedQuery.trim()) params.set('q', appliedQuery.trim());
+
+      const res = await fetch(`/api/videos?${params.toString()}`, {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setVideos(data.videos || []);
+        if (data.stats) setStats(data.stats);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [sort, member, appliedQuery]);
+
+  useEffect(() => {
+    fetchVideos();
+  }, [fetchVideos]);
+
+  const syncUrl = useCallback(
+    (nextSort: SortOption, nextMember: string, nextQ: string) => {
+      const params = new URLSearchParams();
+      if (nextSort !== 'newest') params.set('sort', nextSort);
+      if (nextMember !== 'all') params.set('member', nextMember);
+      if (nextQ.trim()) params.set('q', nextQ.trim());
+      const qs = params.toString();
+      router.replace(qs ? `/?${qs}` : '/', { scroll: false });
+    },
+    [router]
+  );
+
+  const handleSortChange = (nextSort: SortOption) => {
+    setSort(nextSort);
+    syncUrl(nextSort, member, appliedQuery);
+  };
+
+  const handleMemberChange = (nextMember: string) => {
+    setMember(nextMember);
+    syncUrl(sort, nextMember, appliedQuery);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedQuery(queryInput);
+    syncUrl(sort, member, queryInput);
+  };
+
+  const handleVoteSuccess = (
+    videoId: number,
+    update: {
+      score: number;
+      bomCount: number;
+      medioCount: number;
+      ruimCount: number;
+      totalVotes: number;
+      userVote: VoteType;
+    }
+  ) => {
+    setVideos((prev) =>
+      prev.map((v) => (v.id === videoId ? { ...v, ...update } : v))
+    );
+    setSelectedVideo((prev) =>
+      prev && prev.id === videoId ? { ...prev, ...update } : prev
+    );
+    setStats((prev) => ({ ...prev, totalVotes: prev.totalVotes + 1 }));
+  };
+
+  return (
+    <div className="space-y-8 pb-10">
+      {/* Hero Section inspirado nas referências De Sola */}
+      <section className="relative bg-halftone-yellow border-b-4 border-[#0D0D0D] overflow-hidden">
+        <div
+          className="absolute inset-0 opacity-20 bg-cover bg-center pointer-events-none"
+          style={{ backgroundImage: "url('/images/banner.jpg')" }}
+        />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-8 space-y-4">
+              <div className="inline-flex items-center gap-2 bg-[#0D0D0D] text-[#FFD600] px-3 py-1 rounded font-display text-xs uppercase tracking-wider -rotate-1 border-2 border-[#0D0D0D]">
+                <Scissors className="w-3.5 h-3.5" />
+                Comunidade Oficial de Clipes
+              </div>
+              <h1 className="font-anton text-4xl sm:text-5xl lg:text-6xl uppercase tracking-tight text-[#0D0D0D] leading-none">
+                CORTES <span className="bg-white px-2 border-[3px] border-[#0D0D0D] inline-block shadow-[4px_4px_0px_#0D0D0D]">DE SOLA</span>
+              </h1>
+              <p className="text-sm sm:text-base font-medium text-[#0D0D0D] max-w-2xl bg-white/85 backdrop-blur-sm border-2 border-[#0D0D0D] p-3 rounded-lg">
+                Envie os melhores cortes do canal, vote em <strong>Bom (+2)</strong>,{' '}
+                <strong>Médio (+1)</strong> ou <strong>Ruim (-2)</strong> (mesmo sem login!) e
+                decida quem manda no ranking da resenha.
+              </p>
+
+              <div className="flex flex-wrap gap-3 pt-1">
+                <Link
+                  href="/upload"
+                  className="btn-brutal bg-[#0D0D0D] text-[#FFD600] px-5 py-2.5 rounded-lg font-display text-sm uppercase inline-flex items-center gap-2"
+                >
+                  <Upload className="w-4 h-4" />
+                  Enviar Vídeo
+                </Link>
+                <Link
+                  href="/ranking"
+                  className="btn-brutal bg-white text-[#0D0D0D] px-5 py-2.5 rounded-lg font-display text-sm uppercase inline-flex items-center gap-2"
+                >
+                  <Trophy className="w-4 h-4 text-amber-500" />
+                  Ver Ranking
+                </Link>
+              </div>
+            </div>
+
+            {/* Stats Card */}
+            <div className="lg:col-span-4">
+              <div className="card-brutal bg-white rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between border-b-2 border-dashed border-[#0D0D0D]/30 pb-2">
+                  <span className="font-display text-xs uppercase text-neutral-600">
+                    Placar da Comunidade
+                  </span>
+                  <Flame className="w-4 h-4 text-red-600" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
+                    <div className="font-anton text-2xl text-[#0D0D0D]">
+                      {stats.totalVideos}
+                    </div>
+                    <div className="text-[11px] font-bold uppercase text-neutral-600">
+                      Vídeos no Acervo
+                    </div>
+                  </div>
+                  <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
+                    <div className="font-anton text-2xl text-[#0D0D0D]">
+                      {stats.totalVotes}
+                    </div>
+                    <div className="text-[11px] font-bold uppercase text-neutral-600">
+                      Votos Computados
+                    </div>
+                  </div>
+                </div>
+                {stats.topVideoTitle && (
+                  <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs">
+                    <span className="text-[#FFD600] font-display uppercase block text-[10px]">
+                      Líder Atual do Ranking
+                    </span>
+                    <span className="font-bold line-clamp-1">{stats.topVideoTitle}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Filters & Feed */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="card-brutal bg-white rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            {/* Search */}
+            <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={queryInput}
+                  onChange={(e) => setQueryInput(e.target.value)}
+                  placeholder="Buscar por título, descrição ou @usuário..."
+                  className="w-full border-2 border-[#0D0D0D] rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD600]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="btn-brutal bg-[#FFD600] text-[#0D0D0D] px-4 py-2 rounded-lg text-xs font-display uppercase"
+              >
+                Buscar
+              </button>
+            </form>
+
+            {/* Sort Select */}
+            <div className="flex items-center gap-2 shrink-0">
+              <ArrowDownUp className="w-4 h-4 text-[#0D0D0D]" />
+              <label htmlFor="sort-select" className="text-xs font-bold uppercase">
+                Ordenar:
+              </label>
+              <select
+                id="sort-select"
+                value={sort}
+                onChange={(e) => handleSortChange(e.target.value as SortOption)}
+                className="border-2 border-[#0D0D0D] rounded-lg px-3 py-2 text-sm font-bold bg-[#FFFDF2] focus:outline-none focus:ring-2 focus:ring-[#FFD600]"
+              >
+                <option value="newest">Mais novos</option>
+                <option value="oldest">Mais velhos</option>
+                <option value="most_points">Com mais pontos</option>
+                <option value="least_points">Com menos pontos</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Member Filter Chips */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-display uppercase text-neutral-600 block">
+              Filtrar por integrante:
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleMemberChange('all')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase border-2 border-[#0D0D0D] transition-all ${
+                  member === 'all'
+                    ? 'bg-[#0D0D0D] text-[#FFD600] shadow-[2px_2px_0px_#FFD600]'
+                    : 'bg-white text-[#0D0D0D] hover:bg-neutral-100'
+                }`}
+              >
+                Todos
+              </button>
+              {DESOLA_MEMBERS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => handleMemberChange(m)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase border-2 border-[#0D0D0D] transition-all ${
+                    member === m
+                      ? 'bg-[#FFD600] text-[#0D0D0D] shadow-[2px_2px_0px_#0D0D0D]'
+                      : 'bg-white text-[#0D0D0D] hover:bg-yellow-50'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Grid */}
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="card-brutal bg-white rounded-xl overflow-hidden h-96 animate-pulse"
+              >
+                <div className="aspect-video bg-neutral-200 border-b-[3px] border-[#0D0D0D]" />
+                <div className="p-4 space-y-3">
+                  <div className="h-4 bg-neutral-200 rounded w-1/3" />
+                  <div className="h-6 bg-neutral-200 rounded w-5/6" />
+                  <div className="h-4 bg-neutral-200 rounded w-2/3" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : videos.length === 0 ? (
+          <div className="card-brutal bg-white rounded-xl p-10 text-center space-y-4">
+            <Film className="w-12 h-12 mx-auto text-neutral-400" />
+            <h2 className="font-display text-xl uppercase">Nenhum vídeo encontrado</h2>
+            <p className="text-sm text-neutral-600 max-w-md mx-auto">
+              Não encontramos cortes com os filtros selecionados. Limpe os filtros ou seja o
+              primeiro a enviar um vídeo!
+            </p>
+            <div className="flex justify-center gap-3">
+              {(member !== 'all' || appliedQuery) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMember('all');
+                    setQueryInput('');
+                    setAppliedQuery('');
+                    syncUrl(sort, 'all', '');
+                  }}
+                  className="btn-brutal bg-white px-4 py-2 rounded-lg text-xs font-display uppercase"
+                >
+                  Limpar Filtros
+                </button>
+              )}
+              <Link
+                href="/upload"
+                className="btn-brutal bg-[#FFD600] px-4 py-2 rounded-lg text-xs font-display uppercase"
+              >
+                Enviar Vídeo
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {videos.map((video) => (
+              <VideoCard
+                key={video.id}
+                video={video}
+                onMemberClick={(m: DesolaMember) => handleMemberChange(m)}
+                onExpand={(v) => setSelectedVideo(v)}
+                onVoteSuccess={handleVoteSuccess}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <VideoModal
+        video={selectedVideo}
+        onClose={() => setSelectedVideo(null)}
+        onVoteSuccess={handleVoteSuccess}
+      />
+    </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-7xl mx-auto px-4 py-12 text-center font-display uppercase">
+          Carregando Cortes De Sola...
+        </div>
+      }
+    >
+      <HomeFeedContent />
+    </Suspense>
+  );
+}

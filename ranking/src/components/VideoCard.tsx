@@ -1,0 +1,156 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { Calendar, Maximize2, Scissors, ShieldAlert, User } from 'lucide-react';
+import { DesolaMember, VoteType } from '@/lib/constants';
+import { VideoItem } from '@/types/video';
+import { MemberBadge } from './MemberBadge';
+import { VoteControls } from './VoteControls';
+import { useAuth } from './AuthProvider';
+
+interface VideoCardProps {
+  video: VideoItem;
+  onMemberClick?: (member: DesolaMember) => void;
+  onExpand?: (video: VideoItem) => void;
+  onVoteSuccess?: (
+    videoId: number,
+    update: {
+      score: number;
+      bomCount: number;
+      medioCount: number;
+      ruimCount: number;
+      totalVotes: number;
+      userVote: VoteType;
+    }
+  ) => void;
+}
+
+export function VideoCard({
+  video,
+  onMemberClick,
+  onExpand,
+  onVoteSuccess,
+}: VideoCardProps) {
+  const { user } = useAuth();
+  const formattedDate = new Date(video.createdAt).toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  const scoreColor =
+    video.score > 0
+      ? 'bg-[#FFD600] text-[#0D0D0D]'
+      : video.score < 0
+      ? 'bg-red-600 text-white'
+      : 'bg-neutral-200 text-[#0D0D0D]';
+
+  return (
+    <article className="card-brutal rounded-xl overflow-hidden flex flex-col justify-between bg-white">
+      <div>
+        {/* Video Player Wrapper */}
+        <div className="relative aspect-video bg-[#0D0D0D] border-b-[3px] border-[#0D0D0D]">
+          <video
+            src={video.videoUrl}
+            poster={video.thumbnailUrl || undefined}
+            controls
+            preload="metadata"
+            playsInline
+            className="w-full h-full object-contain bg-black"
+          />
+
+          {/* Score Badge */}
+          <div
+            className={`absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md border-2 border-[#0D0D0D] shadow-[2px_2px_0px_#0D0D0D] font-anton text-base leading-none ${scoreColor}`}
+            title="Pontuação atual do vídeo"
+          >
+            {video.score > 0 ? `+${video.score}` : video.score} pts
+          </div>
+
+          {onExpand && (
+            <button
+              type="button"
+              onClick={() => onExpand(video)}
+              className="absolute top-2.5 left-2.5 bg-[#0D0D0D]/80 hover:bg-[#FFD600] text-white hover:text-[#0D0D0D] p-1.5 rounded border border-white/40 transition-colors"
+              title="Assistir em tela maior"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Content */}
+        <div className="p-4 space-y-3">
+          {/* Members */}
+          <div className="flex flex-wrap gap-1.5">
+            {video.members.map((member) => (
+              <MemberBadge
+                key={member}
+                member={member}
+                onClick={onMemberClick}
+                size="sm"
+              />
+            ))}
+          </div>
+
+          {/* Title & Description */}
+          <div>
+            <h3 className="font-display text-base sm:text-lg leading-snug text-[#0D0D0D]">
+              {video.title}
+            </h3>
+            {video.description && (
+              <p className="text-sm text-neutral-600 mt-1 line-clamp-2">
+                {video.description}
+              </p>
+            )}
+          </div>
+
+          {/* Uploader & Date */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-700 bg-neutral-100 border-2 border-[#0D0D0D]/15 rounded-md px-2.5 py-1.5">
+            <span className="inline-flex items-center gap-1 font-bold text-[#0D0D0D]">
+              <User className="w-3.5 h-3.5 text-neutral-700" />
+              Enviado por @{video.uploader.username}
+            </span>
+            <span className="inline-flex items-center gap-1 text-neutral-500">
+              <Calendar className="w-3 h-3" />
+              {formattedDate}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Scissor Dashed Divider + Vote Controls */}
+      <div className="px-4 pb-4 pt-1 space-y-3">
+        <div className="relative flex items-center justify-center">
+          <div className="w-full border-t-2 border-dashed border-[#0D0D0D]/40" />
+          <span className="bg-white px-2 text-neutral-700">
+            <Scissors className="w-3.5 h-3.5" />
+          </span>
+        </div>
+
+        <VoteControls
+          videoId={video.id}
+          score={video.score}
+          bomCount={video.bomCount}
+          medioCount={video.medioCount}
+          ruimCount={video.ruimCount}
+          userVote={video.userVote}
+          onVoted={(upd) => onVoteSuccess?.(video.id, upd)}
+        />
+
+        {user?.role === 'ADMIN' && (
+          <div className="pt-1 flex justify-end">
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-neutral-600 hover:text-[#0D0D0D] underline"
+            >
+              <ShieldAlert className="w-3 h-3" />
+              Gerenciar no Admin
+            </Link>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}

@@ -1,0 +1,98 @@
+'use client';
+
+import React from 'react';
+import { User, X } from 'lucide-react';
+import { VoteType } from '@/lib/constants';
+import { VideoItem } from '@/types/video';
+import { MemberBadge } from './MemberBadge';
+import { VoteControls } from './VoteControls';
+
+interface VideoModalProps {
+  video: VideoItem | null;
+  onClose: () => void;
+  onVoteSuccess?: (
+    videoId: number,
+    update: {
+      score: number;
+      bomCount: number;
+      medioCount: number;
+      ruimCount: number;
+      totalVotes: number;
+      userVote: VoteType;
+    }
+  ) => void;
+}
+
+export function VideoModal({ video, onClose, onVoteSuccess }: VideoModalProps) {
+  if (!video) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="card-brutal bg-white w-full max-w-3xl rounded-xl overflow-hidden max-h-[92vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="bg-[#0D0D0D] text-white px-4 py-3 flex items-center justify-between border-b-4 border-[#FFD600]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="bg-[#FFD600] text-[#0D0D0D] font-anton px-2 py-0.5 rounded text-sm shrink-0">
+              {video.score > 0 ? `+${video.score}` : video.score} pts
+            </span>
+            <h2 className="font-display text-sm sm:text-base truncate">{video.title}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded hover:bg-neutral-800 text-white"
+            aria-label="Fechar"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="aspect-video bg-black">
+          <video
+            src={video.videoUrl}
+            poster={video.thumbnailUrl || undefined}
+            controls
+            autoPlay
+            playsInline
+            className="w-full h-full object-contain"
+          />
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {video.members.map((m) => (
+                <MemberBadge key={m} member={m} size="md" />
+              ))}
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-neutral-100 border-2 border-[#0D0D0D] px-2.5 py-1 rounded">
+              <User className="w-3.5 h-3.5" />
+              Enviado por @{video.uploader.username}
+            </span>
+          </div>
+
+          {video.description && (
+            <p className="text-sm text-neutral-700 bg-[#FFFDF2] border-2 border-[#0D0D0D]/20 p-3 rounded-lg">
+              {video.description}
+            </p>
+          )}
+
+          <VoteControls
+            videoId={video.id}
+            score={video.score}
+            bomCount={video.bomCount}
+            medioCount={video.medioCount}
+            ruimCount={video.ruimCount}
+            userVote={video.userVote}
+            onVoted={(upd) => onVoteSuccess?.(video.id, upd)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,79 @@
+import React from 'react';
+import { ExternalLink, Scissors } from 'lucide-react';
+import { OFFICIAL_LINKS } from '@/lib/constants';
+
+export function Footer() {
+  return (
+    <footer className="bg-[#0D0D0D] text-white border-t-4 border-[#FFD600] mt-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <img
+                src="/images/logo.jpg"
+                alt="De Sola"
+                className="w-10 h-10 rounded border-2 border-[#FFD600]"
+              />
+              <div>
+                <h3 className="font-display text-lg text-[#FFD600] uppercase">CORTES DE SOLA</h3>
+                <p className="text-xs text-neutral-400">Comunidade &amp; Ranking dos Melhores Clipes</p>
+              </div>
+            </div>
+            <p className="text-sm text-neutral-300 leading-relaxed">
+              Envie seus cortes favoritos da bancada mais resenha da internet, vote nos melhores
+              momentos e acompanhe o ranking oficial da galera.
+            </p>
+          </div>
+
+          <div>
+            <h4 className="font-display text-xs uppercase tracking-wider text-[#FFD600] mb-3 flex items-center gap-1.5">
+              <Scissors className="w-3.5 h-3.5" /> Sistema de Pontuação
+            </h4>
+            <ul className="space-y-1.5 text-sm text-neutral-300">
+              <li>
+                <span className="inline-block w-16 font-bold text-green-400">BOM</span>
+                <span>+2 pontos para o vídeo</span>
+              </li>
+              <li>
+                <span className="inline-block w-16 font-bold text-amber-400">MÉDIO</span>
+                <span>+1 ponto para o vídeo</span>
+              </li>
+              <li>
+                <span className="inline-block w-16 font-bold text-red-400">RUIM</span>
+                <span>-2 pontos (o vídeo perde pontos!)</span>
+              </li>
+              <li className="text-xs text-neutral-400 pt-1">
+                * Qualquer visitante pode votar 1 vez por vídeo, mesmo deslogado.
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-display text-xs uppercase tracking-wider text-[#FFD600] mb-3">
+              Links Oficiais De Sola
+            </h4>
+            <div className="flex flex-wrap gap-2">
+              {OFFICIAL_LINKS.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-bold bg-neutral-900 hover:bg-[#FFD600] text-neutral-200 hover:text-[#0D0D0D] border border-neutral-700 hover:border-[#FFD600] px-2.5 py-1.5 rounded transition-colors"
+                >
+                  {link.label}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-neutral-800 mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-neutral-500">
+          <span>Cortes De Sola &bull; Projeto da Comunidade</span>
+          <span>Gil &bull; Certezas &bull; Piero &bull; Walace &bull; Capita &bull; VSR &bull; Octavio</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
