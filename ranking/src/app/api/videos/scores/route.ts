@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
-import { DESOLA_MEMBERS } from '@/lib/constants';
+import { getCurrentUser } from '@/lib/auth';
+import { DESOLA_MEMBERS, VoteType } from '@/lib/constants';
+import { computeDeviceFingerprint } from '@/lib/request';
+import { getUserVotesMap } from '@/lib/videos';
 
 export async function GET(req: NextRequest) {
   try {
@@ -19,8 +22,13 @@ export async function GET(req: NextRequest) {
     ).slice(0, 60);
 
     const sql = await getDb();
+    const user = await getCurrentUser();
+    const voterToken = req.cookies.get('desola_voter_id')?.value ?? null;
+    const deviceFingerprint = req.headers.get('x-desola-device')
+      ? computeDeviceFingerprint(req)
+      : null;
 
-    const [scoreRowsRaw, statsRowsRaw, topRowsRaw, memberRowsRaw] = await Promise.all([
+    const [scoreRowsRaw, votesMap, statsRowsRaw, topRowsRaw, memberRowsRaw] = await Promise.all([
       ids.length > 0
         ? sql`
             SELECT id, score, bom_count, medio_count, ruim_count
@@ -28,6 +36,9 @@ export async function GET(req: NextRequest) {
             WHERE id = ANY(${ids}::int[]) AND deleted_at IS NULL
           `
         : Promise.resolve([]),
+      ids.length > 0
+        ? getUserVotesMap(sql, ids, user?.id ?? null, voterToken, deviceFingerprint)
+        : Promise.resolve(new Map<number, VoteType>()),
       includeStats
         ? sql`
             SELECT
@@ -75,6 +86,7 @@ export async function GET(req: NextRequest) {
         medioCount: number;
         ruimCount: number;
         totalVotes: number;
+        userVote: VoteType | null;
       }
     > = {};
 
@@ -91,6 +103,7 @@ export async function GET(req: NextRequest) {
         medioCount,
         ruimCount,
         totalVotes: bomCount + medioCount + ruimCount,
+        userVote: votesMap.get(id) ?? null,
       };
     }
 

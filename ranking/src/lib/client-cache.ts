@@ -1,3 +1,4 @@
+import type { VoteType } from '@/lib/constants';
 import type { VideoItem, VoteUpdate } from '@/types/video';
 
 const CACHE_PREFIX = 'desola:v1:';
@@ -241,6 +242,21 @@ export interface ScoreSnapshot {
   medioCount: number;
   ruimCount: number;
   totalVotes: number;
+  userVote: VoteType | null;
+}
+
+const pendingVotes = new Set<number>();
+
+export function markVotePending(videoId: number): void {
+  pendingVotes.add(videoId);
+}
+
+export function clearVotePending(videoId: number): void {
+  pendingVotes.delete(videoId);
+}
+
+export function isVotePending(videoId: number): boolean {
+  return pendingVotes.has(videoId);
 }
 
 export function patchScoresBatchInCache(

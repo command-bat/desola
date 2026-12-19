@@ -20,8 +20,9 @@ export function Footer() {
               </div>
             </div>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Espaço feito pela comunidade para enviar clipes e momentos marcantes dos vídeos do
-              De Sola, votar nos melhores e acompanhar o ranking da galera.
+              Envie seu clipe ou momento favorito dos vídeos do De Sola e vote nos melhores: logados
+              valem <strong className="text-white">+2 / +1 / -2</strong> e visitantes valem{' '}
+              <strong className="text-white">+1 / 0 / -1</strong>. A comunidade decide o ranking!
             </p>
           </div>
 
@@ -70,7 +71,18 @@ export function Footer() {
         </div>
 
         <div className="border-t border-neutral-800 mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-neutral-500">
-          <span>Cortes De Sola &bull; Projeto independente da comunidade</span>
+          <span className="inline-flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+            <span>Cortes De Sola &bull; Site feito por</span>
+            <a
+              href="https://tiagonl.dev.br/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-bold text-[#FFD600] hover:underline"
+            >
+              TiagoNL
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </span>
           <span>Gil &bull; Certezas &bull; Piero &bull; Walace &bull; Capita &bull; VSR &bull; Octavio</span>
         </div>
       </div>

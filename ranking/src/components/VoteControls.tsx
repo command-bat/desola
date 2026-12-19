@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { MinusCircle, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { AUTH_VOTE_POINTS, GUEST_VOTE_POINTS, VoteType } from '@/lib/constants';
-import { broadcastVoteUpdate } from '@/lib/client-cache';
+import { broadcastVoteUpdate, clearVotePending, markVotePending } from '@/lib/client-cache';
 import { getDeviceHash } from '@/lib/device';
 import { useAuth } from './AuthProvider';
 import { VoteUpdate } from '@/types/video';
@@ -16,6 +16,7 @@ interface VoteControlsProps {
   medioCount: number;
   ruimCount: number;
   userVote: VoteType | null;
+  compact?: boolean;
   onVoted?: (update: VoteUpdate) => void;
 }
 
@@ -26,6 +27,7 @@ export function VoteControls({
   medioCount,
   ruimCount,
   userVote,
+  compact = false,
   onVoted,
 }: VoteControlsProps) {
   const { user } = useAuth();
@@ -87,6 +89,7 @@ export function VoteControls({
     if (submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
+    markVotePending(videoId);
 
     const snapshot: VoteUpdate = {
       score,
@@ -135,18 +138,21 @@ export function VoteControls({
       onVoted?.({ ...snapshot, deltaTotalVotes: -(optimistic.deltaTotalVotes ?? 0) });
       setErrorMsg('Erro de conexão ao votar.');
     } finally {
+      clearVotePending(videoId);
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-3 gap-2">
+    <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
+      <div className={compact ? 'grid grid-cols-3 gap-1.5' : 'grid grid-cols-3 gap-2'}>
         <button
           type="button"
           disabled={submitting}
           onClick={() => handleVote('BOM')}
-          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold cursor-pointer ${
+          className={`btn-brutal flex flex-col items-center justify-center ${
+            compact ? 'py-1.5 px-1' : 'py-2 px-1.5'
+          } rounded-md text-xs font-bold cursor-pointer ${
             userVote === 'BOM'
               ? 'bg-green-600 text-white ring-2 ring-[#0D0D0D] hover:bg-green-700'
               : userVote
@@ -172,7 +178,9 @@ export function VoteControls({
           type="button"
           disabled={submitting}
           onClick={() => handleVote('MEDIO')}
-          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold cursor-pointer ${
+          className={`btn-brutal flex flex-col items-center justify-center ${
+            compact ? 'py-1.5 px-1' : 'py-2 px-1.5'
+          } rounded-md text-xs font-bold cursor-pointer ${
             userVote === 'MEDIO'
               ? 'bg-amber-500 text-[#0D0D0D] ring-2 ring-[#0D0D0D] hover:bg-amber-600'
               : userVote
@@ -198,7 +206,9 @@ export function VoteControls({
           type="button"
           disabled={submitting}
           onClick={() => handleVote('RUIM')}
-          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold cursor-pointer ${
+          className={`btn-brutal flex flex-col items-center justify-center ${
+            compact ? 'py-1.5 px-1' : 'py-2 px-1.5'
+          } rounded-md text-xs font-bold cursor-pointer ${
             userVote === 'RUIM'
               ? 'bg-red-600 text-white ring-2 ring-[#0D0D0D] hover:bg-red-700'
               : userVote
@@ -221,13 +231,13 @@ export function VoteControls({
         </button>
       </div>
 
-      {userVote && (
+      {!compact && userVote && (
         <p className="text-[11px] font-bold text-neutral-600 text-center">
           Você votou: <span className="uppercase text-[#0D0D0D]">{userVote}</span>{' '}
           <span className="font-normal">(clique novamente para remover)</span>
         </p>
       )}
-      {!isLogged && (
+      {!compact && !isLogged && (
         <p className="text-[10px] text-neutral-500 text-center">
           Visitante (+1 / 0 / -1) &middot;{' '}
           <Link href="/login" className="font-bold underline hover:text-[#0D0D0D]">

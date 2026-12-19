@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { ScoreSnapshot } from '@/lib/client-cache';
+import { isVotePending, type ScoreSnapshot } from '@/lib/client-cache';
+import { getDeviceHash } from '@/lib/device';
 import type { VoteUpdate } from '@/types/video';
 
 export interface RealtimeScoresPayload {
@@ -66,14 +67,23 @@ export function useRealtimeVotes({
         if (includeStats) params.set('includeStats', '1');
         if (includeMemberStats) params.set('includeMemberStats', '1');
 
+        const deviceHash = await getDeviceHash();
         const res = await fetch(`/api/videos/scores?${params.toString()}`, {
           cache: 'no-store',
+          headers: deviceHash ? { 'x-desola-device': deviceHash } : undefined,
         });
         if (!res.ok || cancelled) return;
 
         const data = (await res.json()) as RealtimeScoresPayload;
         if (!cancelled) {
-          onSyncRef.current(data);
+          const filteredScores: Record<number, ScoreSnapshot> = {};
+          for (const [idStr, snap] of Object.entries(data.scores || {})) {
+            const id = Number(idStr);
+            if (!isVotePending(id)) {
+              filteredScores[id] = snap;
+            }
+          }
+          onSyncRef.current({ ...data, scores: filteredScores });
         }
       } catch {
         // Falha silenciosa de polling; tenta novamente no próximo ciclo

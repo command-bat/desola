@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowDownUp,
+  ChevronDown,
+  ChevronUp,
   Film,
   Flame,
   Loader2,
@@ -32,6 +34,7 @@ import { VideoVotersModal } from '@/components/VideoVotersModal';
 
 type SortOption = 'newest' | 'oldest' | 'most_points' | 'least_points';
 const PAGE_SIZE = 9;
+const COMPACT_PREF_KEY = 'desola:v1:ui:compact';
 
 function HomeFeedContent() {
   const router = useRouter();
@@ -59,6 +62,29 @@ function HomeFeedContent() {
   const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
   const [editingVideo, setEditingVideo] = useState<EditableVideo | null>(null);
   const [votersVideo, setVotersVideo] = useState<{ id: number; title: string } | null>(null);
+  const [compactCards, setCompactCards] = useState(false);
+  const [compactVersion, setCompactVersion] = useState(0);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(COMPACT_PREF_KEY) === '1') {
+        setCompactCards(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleToggleCompactCards = () => {
+    const next = !compactCards;
+    setCompactCards(next);
+    setCompactVersion((v) => v + 1);
+    try {
+      window.localStorage.setItem(COMPACT_PREF_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -352,15 +378,10 @@ function HomeFeedContent() {
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-8 space-y-5">
               <h1 className="font-anton text-4xl sm:text-5xl lg:text-6xl uppercase tracking-tight text-[#0D0D0D] leading-none">
                 CORTES <span className="bg-white px-2 border-[3px] border-[#0D0D0D] inline-block shadow-[4px_4px_0px_#0D0D0D]">DE SOLA</span>
               </h1>
-              <p className="text-sm sm:text-base font-medium text-[#0D0D0D] max-w-2xl bg-white/90 backdrop-blur-sm border-2 border-[#0D0D0D] p-3.5 rounded-lg">
-                Envie seu clipe ou momento favorito dos vídeos do De Sola e vote nos melhores:
-                {' '}logados valem <strong>+2 / +1 / -2</strong> e visitantes valem{' '}
-                <strong>+1 / 0 / -1</strong>. A comunidade decide o ranking!
-              </p>
 
               <div className="flex flex-wrap gap-3 pt-1">
                 <Link
@@ -451,8 +472,8 @@ function HomeFeedContent() {
               </button>
             </form>
 
-            {/* Sort Select + Refresh */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Sort Select + Compact Toggle + Refresh */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <ArrowDownUp className="w-4 h-4 text-[#0D0D0D]" />
               <label htmlFor="sort-select" className="text-xs font-bold uppercase">
                 Ordenar:
@@ -468,6 +489,33 @@ function HomeFeedContent() {
                 <option value="most_points">Com mais pontos</option>
                 <option value="least_points">Com menos pontos</option>
               </select>
+              <button
+                type="button"
+                onClick={handleToggleCompactCards}
+                aria-pressed={compactCards}
+                title={
+                  compactCards
+                    ? 'Expandir todos os cards'
+                    : 'Minimizar todos os cards (modo compacto)'
+                }
+                className={`btn-brutal inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-display uppercase transition-colors ${
+                  compactCards
+                    ? 'bg-[#0D0D0D] text-[#FFD600]'
+                    : 'bg-white text-[#0D0D0D] hover:bg-[#FFFDF2]'
+                }`}
+              >
+                {compactCards ? (
+                  <>
+                    <ChevronDown className="w-4 h-4" />
+                    Expandir cards
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="w-4 h-4" />
+                    Compactar cards
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => fetchPage(1, false, true)}
@@ -565,11 +613,13 @@ function HomeFeedContent() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
               {videos.map((video) => (
                 <VideoCard
                   key={video.id}
                   video={video}
+                  defaultCompact={compactCards}
+                  compactVersion={compactVersion}
                   onMemberClick={(m: DesolaMember) => handleMemberChange(m)}
                   onExpand={(v) => setSelectedVideo(v)}
                   onEdit={(v) => setEditingVideo(v)}

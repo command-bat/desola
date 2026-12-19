@@ -26,6 +26,7 @@ export const metadata: Metadata = {
   title: 'Cortes De Sola — Melhores Clipes & Momentos da Comunidade',
   description:
     'Site da comunidade para enviar clipes e momentos dos vídeos do De Sola (Gil, Certezas, Piero, Walace, Capita, VSR e Octavio) e votar nos melhores.',
+  authors: [{ name: 'TiagoNL', url: 'https://tiagonl.dev.br/' }],
 };
 
 export default function RootLayout({
