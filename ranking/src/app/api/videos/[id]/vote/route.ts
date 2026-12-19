@@ -29,7 +29,7 @@ export async function POST(
     }
 
     if (user?.role !== 'ADMIN') {
-      const ipCheck = isIpBanned(ip);
+      const ipCheck = await isIpBanned(ip);
       if (ipCheck.banned) {
         return NextResponse.json(
           {
@@ -48,40 +48,34 @@ export async function POST(
       return NextResponse.json({ error: voteCheck.error }, { status: 400 });
     }
 
-    const db = getDb();
-    const videoExists = db
-      .prepare('SELECT id FROM videos WHERE id = ?')
-      .get(videoId) as { id: number } | undefined;
+    const sql = await getDb();
+    const videoRows = (await sql`
+      SELECT id FROM videos WHERE id = ${videoId} LIMIT 1
+    `) as Array<{ id: number }>;
 
-    if (!videoExists) {
+    if (!videoRows[0]) {
       return NextResponse.json({ error: 'Vídeo não encontrado.' }, { status: 404 });
     }
 
     const { token: voterToken, isNew } = getVoterTokenFromRequest(req);
 
-    let existingVote: { id: number; vote_type: string } | undefined;
+    let existingRows: Array<{ id: number; vote_type: string }> = [];
     if (user) {
-      existingVote = db
-        .prepare(
-          `SELECT id, vote_type FROM votes
-           WHERE video_id = ? AND (user_id = ? OR voter_token = ?)
-           LIMIT 1`
-        )
-        .get(videoId, user.id, voterToken) as
-        | { id: number; vote_type: string }
-        | undefined;
+      existingRows = (await sql`
+        SELECT id, vote_type FROM votes
+        WHERE video_id = ${videoId} AND (user_id = ${user.id} OR voter_token = ${voterToken})
+        LIMIT 1
+      `) as Array<{ id: number; vote_type: string }>;
     } else {
-      existingVote = db
-        .prepare(
-          `SELECT id, vote_type FROM votes
-           WHERE video_id = ? AND (voter_token = ? OR (user_id IS NULL AND ip_address = ?))
-           LIMIT 1`
-        )
-        .get(videoId, voterToken, ip) as
-        | { id: number; vote_type: string }
-        | undefined;
+      existingRows = (await sql`
+        SELECT id, vote_type FROM votes
+        WHERE video_id = ${videoId}
+          AND (voter_token = ${voterToken} OR (user_id IS NULL AND ip_address = ${ip}))
+        LIMIT 1
+      `) as Array<{ id: number; vote_type: string }>;
     }
 
+    const existingVote = existingRows[0];
     if (existingVote) {
       const res = NextResponse.json(
         {
@@ -101,43 +95,31 @@ export async function POST(
     const medioInc = voteType === 'MEDIO' ? 1 : 0;
     const ruimInc = voteType === 'RUIM' ? 1 : 0;
 
-    db.exec('BEGIN');
-    try {
-      db.prepare(
-        `INSERT INTO votes (video_id, user_id, voter_token, ip_address, vote_type, points)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(videoId, user?.id ?? null, voterToken, ip, voteType, points);
+    const [, updatedRows] = (await sql.transaction([
+      sql`
+        INSERT INTO votes (video_id, user_id, voter_token, ip_address, vote_type, points)
+        VALUES (${videoId}, ${user?.id ?? null}, ${voterToken}, ${ip}, ${voteType}, ${points})
+      `,
+      sql`
+        UPDATE videos
+        SET score = score + ${points},
+            bom_count = bom_count + ${bomInc},
+            medio_count = medio_count + ${medioInc},
+            ruim_count = ruim_count + ${ruimInc}
+        WHERE id = ${videoId}
+        RETURNING score, bom_count, medio_count, ruim_count
+      `,
+    ])) as [unknown, Array<{ score: number; bom_count: number; medio_count: number; ruim_count: number }>];
 
-      db.prepare(
-        `UPDATE videos
-         SET score = score + ?,
-             bom_count = bom_count + ?,
-             medio_count = medio_count + ?,
-             ruim_count = ruim_count + ?
-         WHERE id = ?`
-      ).run(points, bomInc, medioInc, ruimInc, videoId);
-
-      db.exec('COMMIT');
-    } catch (txErr) {
-      db.exec('ROLLBACK');
-      throw txErr;
-    }
-
-    const updated = db
-      .prepare('SELECT score, bom_count, medio_count, ruim_count FROM videos WHERE id = ?')
-      .get(videoId) as {
-      score: number;
-      bom_count: number;
-      medio_count: number;
-      ruim_count: number;
-    };
+    const updated = updatedRows[0];
 
     const response = NextResponse.json({
-      score: updated.score,
-      bomCount: updated.bom_count,
-      medioCount: updated.medio_count,
-      ruimCount: updated.ruim_count,
-      totalVotes: updated.bom_count + updated.medio_count + updated.ruim_count,
+      score: Number(updated.score),
+      bomCount: Number(updated.bom_count),
+      medioCount: Number(updated.medio_count),
+      ruimCount: Number(updated.ruim_count),
+      totalVotes:
+        Number(updated.bom_count) + Number(updated.medio_count) + Number(updated.ruim_count),
       userVote: voteType,
     });
 

@@ -9,14 +9,19 @@ export async function DELETE(
   const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
-  const { id } = await context.params;
-  const banId = Number(id);
-  if (!Number.isInteger(banId) || banId <= 0) {
-    return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
+  try {
+    const { id } = await context.params;
+    const banId = Number(id);
+    if (!Number.isInteger(banId) || banId <= 0) {
+      return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
+    }
+
+    const sql = await getDb();
+    await sql`DELETE FROM banned_ips WHERE id = ${banId}`;
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error('DELETE /api/admin/banned-ips/[id] error:', err);
+    return NextResponse.json({ error: 'Erro ao desbanir IP.' }, { status: 500 });
   }
-
-  const db = getDb();
-  db.prepare('DELETE FROM banned_ips WHERE id = ?').run(banId);
-
-  return NextResponse.json({ ok: true });
 }

@@ -1,108 +1,127 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { neon } from '@neondatabase/serverless';
 import { ensureAdminFromEnv, seedIfEmpty } from './seed';
 
-export const DATA_DIR = path.resolve(process.cwd(), process.env.DATA_DIR || './data');
-export const UPLOADS_DIR = path.resolve(process.cwd(), process.env.UPLOADS_DIR || path.join(DATA_DIR, 'uploads'));
-export const DB_PATH = path.resolve(process.cwd(), process.env.DATABASE_PATH || path.join(DATA_DIR, 'desola.db'));
+export type SqlClient = ReturnType<typeof neon>;
 
 declare global {
   // eslint-disable-next-line no-var
-  var __desolaDb: DatabaseSync | undefined;
+  var __desolaSql: SqlClient | undefined;
+  // eslint-disable-next-line no-var
+  var __desolaInitPromise: Promise<void> | undefined;
 }
 
-function initSchema(db: DatabaseSync): void {
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
-
+async function initSchema(sql: SqlClient): Promise<void> {
+  await sql`
     CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'USER',
-      is_banned INTEGER NOT NULL DEFAULT 0,
+      is_banned BOOLEAN NOT NULL DEFAULT FALSE,
       ban_reason TEXT,
-      banned_at TEXT,
+      banned_at TIMESTAMPTZ,
       last_ip TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (LOWER(username))
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       ip_address TEXT,
-      expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS banned_ips (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       ip_address TEXT NOT NULL UNIQUE,
       reason TEXT,
       banned_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS videos (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       title TEXT NOT NULL,
       description TEXT,
-      filename TEXT NOT NULL,
-      thumbnail_filename TEXT,
-      mime_type TEXT NOT NULL,
-      file_size INTEGER NOT NULL,
+      video_url TEXT NOT NULL,
+      thumbnail_url TEXT,
+      mime_type TEXT NOT NULL DEFAULT 'video/mp4',
+      file_size BIGINT NOT NULL DEFAULT 0,
       uploader_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       uploader_ip TEXT,
       score INTEGER NOT NULL DEFAULT 0,
       bom_count INTEGER NOT NULL DEFAULT 0,
       medio_count INTEGER NOT NULL DEFAULT 0,
       ruim_count INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT
-    );
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ
+    )
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS video_members (
       video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
       member_name TEXT NOT NULL,
       PRIMARY KEY (video_id, member_name)
-    );
+    )
+  `;
 
+  await sql`
     CREATE TABLE IF NOT EXISTS votes (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
       user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
       voter_token TEXT NOT NULL,
       ip_address TEXT NOT NULL,
       vote_type TEXT NOT NULL CHECK (vote_type IN ('BOM', 'MEDIO', 'RUIM')),
       points INTEGER NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 
-    CREATE INDEX IF NOT EXISTS idx_videos_score ON videos(score DESC, created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_videos_created_at ON videos(created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_video_members_member ON video_members(member_name);
-    CREATE INDEX IF NOT EXISTS idx_votes_video_user ON votes(video_id, user_id);
-    CREATE INDEX IF NOT EXISTS idx_votes_video_token ON votes(video_id, voter_token);
-    CREATE INDEX IF NOT EXISTS idx_votes_video_ip ON votes(video_id, ip_address);
-  `);
+  await sql`CREATE INDEX IF NOT EXISTS idx_videos_score ON videos(score DESC, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_videos_created_at ON videos(created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_video_members_member ON video_members(member_name)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_user ON votes(video_id, user_id)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_token ON votes(video_id, voter_token)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_ip ON votes(video_id, ip_address)`;
 }
 
-export function getDb(): DatabaseSync {
-  if (globalThis.__desolaDb) {
-    return globalThis.__desolaDb;
+export async function getDb(): Promise<SqlClient> {
+  const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!connectionString) {
+    throw new Error(
+      'DATABASE_URL não configurada. Conecte o Neon Postgres nas variáveis de ambiente.'
+    );
   }
 
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+  if (!globalThis.__desolaSql) {
+    globalThis.__desolaSql = neon(connectionString);
+  }
+  const sql = globalThis.__desolaSql;
 
-  const db = new DatabaseSync(DB_PATH);
-  initSchema(db);
-  ensureAdminFromEnv(db);
-  seedIfEmpty(db);
+  if (!globalThis.__desolaInitPromise) {
+    globalThis.__desolaInitPromise = (async () => {
+      await initSchema(sql);
+      await ensureAdminFromEnv(sql);
+      await seedIfEmpty(sql);
+    })().catch((err) => {
+      globalThis.__desolaInitPromise = undefined;
+      throw err;
+    });
+  }
 
-  globalThis.__desolaDb = db;
-  return db;
+  await globalThis.__desolaInitPromise;
+  return sql;
 }

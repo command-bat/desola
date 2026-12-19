@@ -31,14 +31,16 @@ export function getClientIp(req: NextRequest): string {
   return '127.0.0.1';
 }
 
-export function isIpBanned(ip: string): { banned: boolean; reason?: string | null } {
-  const db = getDb();
-  const row = db
-    .prepare('SELECT reason FROM banned_ips WHERE ip_address = ?')
-    .get(ip) as { reason: string | null } | undefined;
+export async function isIpBanned(
+  ip: string
+): Promise<{ banned: boolean; reason?: string | null }> {
+  const sql = await getDb();
+  const rows = (await sql`
+    SELECT reason FROM banned_ips WHERE ip_address = ${ip} LIMIT 1
+  `) as Array<{ reason: string | null }>;
 
-  if (!row) return { banned: false };
-  return { banned: true, reason: row.reason };
+  if (!rows[0]) return { banned: false };
+  return { banned: true, reason: rows[0].reason };
 }
 
 export function getVoterTokenFromRequest(req: NextRequest): { token: string; isNew: boolean } {

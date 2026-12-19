@@ -8,7 +8,7 @@ import { validatePassword, validateUsername } from '@/lib/validation';
 export async function POST(req: NextRequest) {
   try {
     const ip = getClientIp(req);
-    const ipCheck = isIpBanned(ip);
+    const ipCheck = await isIpBanned(ip);
     if (ipCheck.banned) {
       return NextResponse.json(
         {
@@ -30,24 +30,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: pCheck.error }, { status: 400 });
     }
 
-    const db = getDb();
-    const existing = db
-      .prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)')
-      .get(uCheck.value) as { id: number } | undefined;
+    const sql = await getDb();
+    const existing = (await sql`
+      SELECT id FROM users WHERE LOWER(username) = LOWER(${uCheck.value}) LIMIT 1
+    `) as Array<{ id: number }>;
 
-    if (existing) {
+    if (existing[0]) {
       return NextResponse.json({ error: 'Este nome de usuário já está em uso.' }, { status: 409 });
     }
 
     const passwordHash = hashPassword(pCheck.value);
-    const res = db
-      .prepare(
-        `INSERT INTO users (username, password_hash, role, last_ip) VALUES (?, ?, 'USER', ?)`
-      )
-      .run(uCheck.value, passwordHash, ip);
+    const inserted = (await sql`
+      INSERT INTO users (username, password_hash, role, last_ip)
+      VALUES (${uCheck.value}, ${passwordHash}, 'USER', ${ip})
+      RETURNING id
+    `) as Array<{ id: number }>;
 
-    const userId = Number(res.lastInsertRowid);
-    const sessionToken = createSession(userId, ip);
+    const userId = Number(inserted[0].id);
+    const sessionToken = await createSession(userId, ip);
 
     const response = NextResponse.json(
       {
@@ -62,7 +62,8 @@ export async function POST(req: NextRequest) {
     );
     setSessionCookie(response, sessionToken);
     return response;
-  } catch {
+  } catch (err) {
+    console.error('POST /api/auth/register error:', err);
     return NextResponse.json({ error: 'Erro ao processar cadastro.' }, { status: 500 });
   }
 }

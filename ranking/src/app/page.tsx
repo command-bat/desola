@@ -134,7 +134,7 @@ function HomeFeedContent() {
               </h1>
               <p className="text-sm sm:text-base font-medium text-[#0D0D0D] max-w-2xl bg-white/85 backdrop-blur-sm border-2 border-[#0D0D0D] p-3 rounded-lg">
                 Envie os melhores cortes do canal, vote em <strong>Bom (+2)</strong>,{' '}
-                <strong>Médio (+1)</strong> ou <strong>Ruim (-2)</strong> (mesmo sem login!) e
+                <strong>Médio (+1)</strong> ou <strong>Ruim (-2)</strong> e
                 decida quem manda no ranking da resenha.
               </p>
 

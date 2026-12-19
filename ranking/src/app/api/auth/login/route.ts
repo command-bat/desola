@@ -15,29 +15,28 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Informe usuário e senha.' }, { status: 400 });
     }
 
-    const db = getDb();
-    const user = db
-      .prepare(
-        `SELECT id, username, password_hash, role, is_banned, ban_reason
-         FROM users WHERE LOWER(username) = LOWER(?)`
-      )
-      .get(username) as
-      | {
-          id: number;
-          username: string;
-          password_hash: string;
-          role: 'USER' | 'ADMIN';
-          is_banned: number;
-          ban_reason: string | null;
-        }
-      | undefined;
+    const sql = await getDb();
+    const rows = (await sql`
+      SELECT id, username, password_hash, role, is_banned, ban_reason
+      FROM users
+      WHERE LOWER(username) = LOWER(${username})
+      LIMIT 1
+    `) as Array<{
+      id: number;
+      username: string;
+      password_hash: string;
+      role: 'USER' | 'ADMIN';
+      is_banned: boolean;
+      ban_reason: string | null;
+    }>;
 
+    const user = rows[0];
     if (!user || !verifyPassword(password, user.password_hash)) {
       return NextResponse.json({ error: 'Usuário ou senha incorretos.' }, { status: 401 });
     }
 
     if (user.role !== 'ADMIN') {
-      const ipCheck = isIpBanned(ip);
+      const ipCheck = await isIpBanned(ip);
       if (ipCheck.banned) {
         return NextResponse.json(
           {
@@ -50,7 +49,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (user.is_banned === 1) {
+    if (user.is_banned) {
       return NextResponse.json(
         {
           error: user.ban_reason
@@ -61,12 +60,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    db.prepare('UPDATE users SET last_ip = ? WHERE id = ?').run(ip, user.id);
+    await sql`UPDATE users SET last_ip = ${ip} WHERE id = ${user.id}`;
 
-    const token = createSession(user.id, ip);
+    const token = await createSession(user.id, ip);
     const response = NextResponse.json({
       user: {
-        id: user.id,
+        id: Number(user.id),
         username: user.username,
         role: user.role,
         isBanned: false,
@@ -74,7 +73,8 @@ export async function POST(req: NextRequest) {
     });
     setSessionCookie(response, token);
     return response;
-  } catch {
+  } catch (err) {
+    console.error('POST /api/auth/login error:', err);
     return NextResponse.json({ error: 'Erro ao realizar login.' }, { status: 500 });
   }
 }

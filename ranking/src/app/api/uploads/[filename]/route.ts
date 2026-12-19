@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { NextRequest, NextResponse } from 'next/server';
-import { UPLOADS_DIR } from '@/lib/db';
 
 const MIME_MAP: Record<string, string> = {
   '.mp4': 'video/mp4',
@@ -26,7 +25,8 @@ export async function GET(
     return NextResponse.json({ error: 'Arquivo inválido.' }, { status: 400 });
   }
 
-  const filePath = path.join(UPLOADS_DIR, filename);
+  const uploadsDir = path.resolve(process.cwd(), process.env.UPLOADS_DIR || './data/uploads');
+  const filePath = path.join(uploadsDir, filename);
   if (!fs.existsSync(filePath)) {
     return NextResponse.json({ error: 'Arquivo não encontrado.' }, { status: 404 });
   }

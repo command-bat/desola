@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { upload } from '@vercel/blob/client';
 import { Check, Film, Lock, Scissors, Upload, Users } from 'lucide-react';
 import { DESOLA_MEMBERS, DesolaMember, MEMBER_STYLES } from '@/lib/constants';
 import { useAuth } from '@/components/AuthProvider';
@@ -17,6 +18,7 @@ export default function UploadPage() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,19 +58,51 @@ export default function UploadPage() {
     }
 
     setSubmitting(true);
+    setUploadProgress(0);
     try {
-      const formData = new FormData();
-      formData.append('video', videoFile);
-      formData.append('title', title.trim());
-      if (description.trim()) {
-        formData.append('description', description.trim());
-      }
-      formData.append('members', JSON.stringify(selectedMembers));
+      let res: Response;
 
-      const res = await fetch('/api/videos', {
-        method: 'POST',
-        body: formData,
-      });
+      try {
+        const blob = await upload(videoFile.name, videoFile, {
+          access: 'public',
+          handleUploadUrl: '/api/blob/upload',
+          onUploadProgress: (evt) => {
+            setUploadProgress(Math.round(evt.percentage));
+          },
+        });
+
+        res = await fetch('/api/videos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: title.trim(),
+            description: description.trim() || null,
+            members: selectedMembers,
+            videoUrl: blob.url,
+            mimeType: videoFile.type || 'video/mp4',
+            fileSize: videoFile.size,
+          }),
+        });
+      } catch (blobErr) {
+        const msg = blobErr instanceof Error ? blobErr.message : '';
+        if (!msg.includes('BLOB_NOT_CONFIGURED')) {
+          throw blobErr;
+        }
+
+        // Fallback para armazenamento local quando sem BLOB_READ_WRITE_TOKEN
+        const formData = new FormData();
+        formData.append('video', videoFile);
+        formData.append('title', title.trim());
+        if (description.trim()) {
+          formData.append('description', description.trim());
+        }
+        formData.append('members', JSON.stringify(selectedMembers));
+
+        res = await fetch('/api/videos', {
+          method: 'POST',
+          body: formData,
+        });
+      }
 
       const data = await res.json();
       if (!res.ok) {
@@ -78,10 +112,12 @@ export default function UploadPage() {
 
       router.push('/');
       router.refresh();
-    } catch {
-      setError('Erro de conexão durante o upload.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setError(msg || 'Erro de conexão durante o upload.');
     } finally {
       setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -250,6 +286,21 @@ export default function UploadPage() {
           {error && (
             <div className="bg-red-50 border-2 border-red-600 text-red-700 text-sm font-bold p-3 rounded-lg">
               {error}
+            </div>
+          )}
+
+          {submitting && uploadProgress !== null && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-bold uppercase">
+                <span>Enviando vídeo...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="w-full h-3 bg-neutral-200 border-2 border-[#0D0D0D] rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#FFD600] transition-all duration-150"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
             </div>
           )}
 
