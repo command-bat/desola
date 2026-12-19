@@ -18,6 +18,7 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { AdminEditModal, AdminVideoRow } from '@/components/AdminEditModal';
 import { MemberBadge } from '@/components/MemberBadge';
+import { VideoVotersModal } from '@/components/VideoVotersModal';
 import { invalidateVideosCache } from '@/lib/client-cache';
 
 interface AdminUserRow {
@@ -53,6 +54,7 @@ export default function AdminPage() {
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [editingVideo, setEditingVideo] = useState<AdminVideoRow | null>(null);
+  const [votersVideo, setVotersVideo] = useState<{ id: number; title: string } | null>(null);
   const [newIp, setNewIp] = useState('');
   const [newIpReason, setNewIpReason] = useState('');
 
@@ -405,6 +407,13 @@ export default function AdminPage() {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => setVotersVideo({ id: v.id, title: v.title })}
+                                className="btn-brutal bg-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                              >
+                                <Users className="w-3.5 h-3.5" /> Votos
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setEditingVideo(v)}
                                 className="btn-brutal bg-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
                               >
@@ -677,6 +686,11 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
+      <VideoVotersModal
+        video={votersVideo}
+        onClose={() => setVotersVideo(null)}
+      />
     </div>
   );
 }

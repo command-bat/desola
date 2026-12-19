@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Calendar, Edit3, Maximize2, Scissors, ShieldAlert, Trash2, Trophy, User } from 'lucide-react';
+import { Calendar, Edit3, Maximize2, Scissors, ShieldAlert, Trash2, Trophy, User, Users } from 'lucide-react';
 import { DesolaMember } from '@/lib/constants';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { MemberBadge } from './MemberBadge';
@@ -15,6 +15,7 @@ interface VideoCardProps {
   onExpand?: (video: VideoItem) => void;
   onEdit?: (video: VideoItem) => void;
   onDelete?: (video: VideoItem) => void;
+  onViewVoters?: (video: VideoItem) => void;
   onVoteSuccess?: (videoId: number, update: VoteUpdate) => void;
 }
 
@@ -24,6 +25,7 @@ export function VideoCard({
   onExpand,
   onEdit,
   onDelete,
+  onViewVoters,
   onVoteSuccess,
 }: VideoCardProps) {
   const { user } = useAuth();
@@ -157,6 +159,16 @@ export function VideoCard({
         {canManage && (
           <div className="pt-2 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
+              {onViewVoters && (
+                <button
+                  type="button"
+                  onClick={() => onViewVoters(video)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border-2 border-[#0D0D0D] bg-white hover:bg-[#FFD600] text-[11px] font-bold uppercase transition-colors"
+                >
+                  <Users className="w-3 h-3" />
+                  Votos
+                </button>
+              )}
               {onEdit && (
                 <button
                   type="button"

@@ -26,6 +26,7 @@ import { VideoItem, VoteUpdate } from '@/types/video';
 import { AdminEditModal, EditableVideo } from '@/components/AdminEditModal';
 import { VideoCard } from '@/components/VideoCard';
 import { VideoModal } from '@/components/VideoModal';
+import { VideoVotersModal } from '@/components/VideoVotersModal';
 
 type SortOption = 'newest' | 'oldest' | 'most_points' | 'least_points';
 const PAGE_SIZE = 9;
@@ -55,6 +56,7 @@ function HomeFeedContent() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
   const [editingVideo, setEditingVideo] = useState<EditableVideo | null>(null);
+  const [votersVideo, setVotersVideo] = useState<{ id: number; title: string } | null>(null);
 
   const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -502,6 +504,7 @@ function HomeFeedContent() {
                   onExpand={(v) => setSelectedVideo(v)}
                   onEdit={(v) => setEditingVideo(v)}
                   onDelete={handleDeleteVideo}
+                  onViewVoters={(v) => setVotersVideo({ id: v.id, title: v.title })}
                   onVoteSuccess={handleVoteSuccess}
                 />
               ))}
@@ -546,6 +549,11 @@ function HomeFeedContent() {
         video={editingVideo}
         onClose={() => setEditingVideo(null)}
         onSaved={handleVideoEdited}
+      />
+
+      <VideoVotersModal
+        video={votersVideo}
+        onClose={() => setVotersVideo(null)}
       />
     </div>
   );
