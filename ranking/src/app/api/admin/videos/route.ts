@@ -14,10 +14,12 @@ export async function GET() {
       SELECT
         v.id, v.title, v.description, v.video_url, v.thumbnail_url,
         v.uploader_id, u.username AS uploader_username, u.is_banned AS uploader_is_banned,
-        v.uploader_ip, v.score, v.bom_count, v.medio_count, v.ruim_count, v.created_at
+        v.uploader_ip, v.score, v.bom_count, v.medio_count, v.ruim_count, v.created_at,
+        v.deleted_at, du.username AS deleted_by_username
       FROM videos v
       JOIN users u ON u.id = v.uploader_id
-      ORDER BY v.created_at DESC, v.id DESC
+      LEFT JOIN users du ON du.id = v.deleted_by
+      ORDER BY (v.deleted_at IS NOT NULL) ASC, v.created_at DESC, v.id DESC
     `) as Array<{
       id: number;
       title: string;
@@ -33,6 +35,8 @@ export async function GET() {
       medio_count: number;
       ruim_count: number;
       created_at: string | Date;
+      deleted_at: string | Date | null;
+      deleted_by_username: string | null;
     }>;
 
     const membersMap = await getMembersMap(
@@ -58,6 +62,8 @@ export async function GET() {
       medioCount: Number(r.medio_count),
       ruimCount: Number(r.ruim_count),
       createdAt: new Date(r.created_at).toISOString(),
+      deletedAt: r.deleted_at ? new Date(r.deleted_at).toISOString() : null,
+      deletedByUsername: r.deleted_by_username ?? null,
     }));
 
     return NextResponse.json({ videos });

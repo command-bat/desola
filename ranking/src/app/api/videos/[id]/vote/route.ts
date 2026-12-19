@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import {
+  computeDeviceFingerprint,
   getClientIp,
   getVoterTokenFromRequest,
   isIpBanned,
   setVoterCookie,
 } from '@/lib/request';
-import { VOTE_POINTS, VoteType } from '@/lib/constants';
+import { getVotePoints, VoteType } from '@/lib/constants';
 import { validateVoteType } from '@/lib/validation';
 
 function voteDelta(type: VoteType, sign: 1 | -1) {
@@ -56,9 +57,14 @@ export async function POST(
       return NextResponse.json({ error: voteCheck.error }, { status: 400 });
     }
 
+    const deviceFingerprint = computeDeviceFingerprint(
+      req,
+      typeof body?.deviceHash === 'string' ? body.deviceHash : null
+    );
+
     const sql = await getDb();
     const videoRows = (await sql`
-      SELECT id FROM videos WHERE id = ${videoId} LIMIT 1
+      SELECT id FROM videos WHERE id = ${videoId} AND deleted_at IS NULL LIMIT 1
     `) as Array<{ id: number }>;
 
     if (!videoRows[0]) {
@@ -66,26 +72,57 @@ export async function POST(
     }
 
     const { token: voterToken, isNew } = getVoterTokenFromRequest(req);
+    const nextVoteType = voteCheck.value;
+    const nextPoints = getVotePoints(nextVoteType, Boolean(user));
 
-    let existingRows: Array<{ id: number; vote_type: VoteType; points: number }> = [];
+    let existingVote: {
+      id: number;
+      vote_type: VoteType;
+      points: number;
+      fromAnonUpgrade: boolean;
+    } | null = null;
+
     if (user) {
-      existingRows = (await sql`
+      const userRows = (await sql`
         SELECT id, vote_type, points FROM votes
-        WHERE video_id = ${videoId} AND (user_id = ${user.id} OR voter_token = ${voterToken})
+        WHERE video_id = ${videoId} AND user_id = ${user.id}
         LIMIT 1
       `) as Array<{ id: number; vote_type: VoteType; points: number }>;
+
+      if (userRows[0]) {
+        existingVote = { ...userRows[0], fromAnonUpgrade: false };
+      } else {
+        const anonRows = (await sql`
+          SELECT id, vote_type, points FROM votes
+          WHERE video_id = ${videoId}
+            AND user_id IS NULL
+            AND (
+              device_fingerprint = ${deviceFingerprint}
+              ${!isNew ? sql`OR voter_token = ${voterToken}` : sql``}
+            )
+          LIMIT 1
+        `) as Array<{ id: number; vote_type: VoteType; points: number }>;
+
+        if (anonRows[0]) {
+          existingVote = { ...anonRows[0], fromAnonUpgrade: true };
+        }
+      }
     } else {
-      existingRows = (await sql`
+      const anonRows = (await sql`
         SELECT id, vote_type, points FROM votes
         WHERE video_id = ${videoId}
-          AND (voter_token = ${voterToken} OR (user_id IS NULL AND ip_address = ${ip}))
+          AND user_id IS NULL
+          AND (
+            device_fingerprint = ${deviceFingerprint}
+            ${!isNew ? sql`OR voter_token = ${voterToken}` : sql``}
+          )
         LIMIT 1
       `) as Array<{ id: number; vote_type: VoteType; points: number }>;
-    }
 
-    const existingVote = existingRows[0];
-    const nextVoteType = voteCheck.value;
-    const nextPoints = VOTE_POINTS[nextVoteType];
+      if (anonRows[0]) {
+        existingVote = { ...anonRows[0], fromAnonUpgrade: false };
+      }
+    }
 
     let updated: { score: number; bom_count: number; medio_count: number; ruim_count: number };
     let resultUserVote: VoteType | null = nextVoteType;
@@ -96,8 +133,8 @@ export async function POST(
       const inc = voteDelta(nextVoteType, 1);
       const [, updatedRows] = (await sql.transaction([
         sql`
-          INSERT INTO votes (video_id, user_id, voter_token, ip_address, vote_type, points)
-          VALUES (${videoId}, ${user?.id ?? null}, ${voterToken}, ${ip}, ${nextVoteType}, ${nextPoints})
+          INSERT INTO votes (video_id, user_id, voter_token, ip_address, device_fingerprint, vote_type, points)
+          VALUES (${videoId}, ${user?.id ?? null}, ${voterToken}, ${ip}, ${deviceFingerprint}, ${nextVoteType}, ${nextPoints})
         `,
         sql`
           UPDATE videos
@@ -113,7 +150,7 @@ export async function POST(
       updated = updatedRows[0];
       resultUserVote = nextVoteType;
       deltaTotalVotes = 1;
-    } else if (existingVote.vote_type === nextVoteType) {
+    } else if (existingVote.vote_type === nextVoteType && !existingVote.fromAnonUpgrade) {
       // Clicou na mesma opção -> remover voto
       const dec = voteDelta(existingVote.vote_type, -1);
       const scoreDelta = -Number(existingVote.points);
@@ -135,7 +172,7 @@ export async function POST(
       resultUserVote = null;
       deltaTotalVotes = -1;
     } else {
-      // Clicou em outra opção -> trocar voto
+      // Troca de opção ou upgrade de voto de visitante para usuário logado
       const prevDec = voteDelta(existingVote.vote_type, -1);
       const nextInc = voteDelta(nextVoteType, 1);
       const scoreDelta = nextPoints - Number(existingVote.points);
@@ -147,7 +184,11 @@ export async function POST(
       const [, updatedRows] = (await sql.transaction([
         sql`
           UPDATE votes
-          SET vote_type = ${nextVoteType},
+          SET user_id = ${user?.id ?? null},
+              voter_token = ${voterToken},
+              ip_address = ${ip},
+              device_fingerprint = ${deviceFingerprint},
+              vote_type = ${nextVoteType},
               points = ${nextPoints},
               created_at = NOW()
           WHERE id = ${existingVote.id}

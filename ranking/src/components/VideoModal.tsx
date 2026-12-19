@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { User, X } from 'lucide-react';
+import { Trophy, User, X } from 'lucide-react';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { MemberBadge } from './MemberBadge';
 import { VoteControls } from './VoteControls';
@@ -70,6 +70,29 @@ export function VideoModal({ video, onClose, onVoteSuccess }: VideoModalProps) {
               {video.description}
             </p>
           )}
+
+          <div className="flex items-center justify-between bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg px-3.5 py-2.5">
+            <div className="leading-tight">
+              <span className="block text-xs font-display uppercase text-[#0D0D0D]">
+                Pontos Gerais
+              </span>
+              <span className="text-xs font-bold text-neutral-600">
+                {video.totalVotes} {video.totalVotes === 1 ? 'voto' : 'votos'}
+              </span>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 font-anton text-lg px-3 py-1 rounded border-2 border-[#0D0D0D] ${
+                video.score > 0
+                  ? 'bg-[#FFD600] text-[#0D0D0D]'
+                  : video.score < 0
+                  ? 'bg-red-600 text-white'
+                  : 'bg-neutral-200 text-[#0D0D0D]'
+              }`}
+            >
+              <Trophy className="w-4 h-4" />
+              {video.score > 0 ? `+${video.score}` : video.score} pts
+            </span>
+          </div>
 
           <VoteControls
             videoId={video.id}

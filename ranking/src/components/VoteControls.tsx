@@ -1,8 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { MinusCircle, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { VoteType } from '@/lib/constants';
+import { AUTH_VOTE_POINTS, GUEST_VOTE_POINTS, VoteType } from '@/lib/constants';
+import { getDeviceHash } from '@/lib/device';
+import { useAuth } from './AuthProvider';
 import { VoteUpdate } from '@/types/video';
 
 interface VoteControlsProps {
@@ -23,6 +26,10 @@ export function VoteControls({
   userVote,
   onVoted,
 }: VoteControlsProps) {
+  const { user } = useAuth();
+  const isLogged = Boolean(user);
+  const weights = isLogged ? AUTH_VOTE_POINTS : GUEST_VOTE_POINTS;
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -32,10 +39,11 @@ export function VoteControls({
     setErrorMsg(null);
 
     try {
+      const deviceHash = await getDeviceHash();
       const res = await fetch(`/api/videos/${videoId}/vote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ voteType }),
+        body: JSON.stringify({ voteType, deviceHash }),
       });
 
       const data = await res.json();
@@ -76,13 +84,19 @@ export function VoteControls({
               ? 'bg-neutral-100 text-neutral-400 hover:bg-green-500 hover:text-white'
               : 'bg-green-50 hover:bg-green-500 hover:text-white text-green-900'
           }`}
-          title={userVote === 'BOM' ? 'Clique para remover seu voto' : 'Bom (+2 pontos)'}
+          title={
+            userVote === 'BOM'
+              ? 'Clique para remover seu voto'
+              : `Bom (+${weights.BOM} ${weights.BOM === 1 ? 'ponto' : 'pontos'})`
+          }
         >
           <div className="flex items-center gap-1">
             <ThumbsUp className="w-3.5 h-3.5" />
             <span>BOM</span>
           </div>
-          <span className="text-[10px] opacity-80 font-normal">+2 pts ({bomCount})</span>
+          <span className="text-[10px] opacity-80 font-normal">
+            +{weights.BOM} {weights.BOM === 1 ? 'pt' : 'pts'} ({bomCount})
+          </span>
         </button>
 
         <button
@@ -96,13 +110,19 @@ export function VoteControls({
               ? 'bg-neutral-100 text-neutral-400 hover:bg-amber-400 hover:text-amber-900'
               : 'bg-amber-50 hover:bg-amber-400 text-amber-900'
           }`}
-          title={userVote === 'MEDIO' ? 'Clique para remover seu voto' : 'Médio (+1 ponto)'}
+          title={
+            userVote === 'MEDIO'
+              ? 'Clique para remover seu voto'
+              : `Médio (${weights.MEDIO > 0 ? `+${weights.MEDIO} ponto` : '0 pontos'})`
+          }
         >
           <div className="flex items-center gap-1">
             <MinusCircle className="w-3.5 h-3.5" />
             <span>MÉDIO</span>
           </div>
-          <span className="text-[10px] opacity-80 font-normal">+1 pt ({medioCount})</span>
+          <span className="text-[10px] opacity-80 font-normal">
+            {weights.MEDIO > 0 ? `+${weights.MEDIO} pt` : '0 pts'} ({medioCount})
+          </span>
         </button>
 
         <button
@@ -116,13 +136,19 @@ export function VoteControls({
               ? 'bg-neutral-100 text-neutral-400 hover:bg-red-600 hover:text-white'
               : 'bg-red-50 hover:bg-red-600 hover:text-white text-red-900'
           }`}
-          title={userVote === 'RUIM' ? 'Clique para remover seu voto' : 'Ruim (-2 pontos)'}
+          title={
+            userVote === 'RUIM'
+              ? 'Clique para remover seu voto'
+              : `Ruim (${weights.RUIM} ${weights.RUIM === -1 ? 'ponto' : 'pontos'})`
+          }
         >
           <div className="flex items-center gap-1">
             <ThumbsDown className="w-3.5 h-3.5" />
             <span>RUIM</span>
           </div>
-          <span className="text-[10px] opacity-80 font-normal">-2 pts ({ruimCount})</span>
+          <span className="text-[10px] opacity-80 font-normal">
+            {weights.RUIM} {weights.RUIM === -1 ? 'pt' : 'pts'} ({ruimCount})
+          </span>
         </button>
       </div>
 
@@ -130,6 +156,15 @@ export function VoteControls({
         <p className="text-[11px] font-bold text-neutral-600 text-center">
           Você votou: <span className="uppercase text-[#0D0D0D]">{userVote}</span>{' '}
           <span className="font-normal">(clique novamente para remover)</span>
+        </p>
+      )}
+      {!isLogged && (
+        <p className="text-[10px] text-neutral-500 text-center">
+          Visitante (+1 / 0 / -1) &middot;{' '}
+          <Link href="/login" className="font-bold underline hover:text-[#0D0D0D]">
+            Entre na conta
+          </Link>{' '}
+          para valer +2 / +1 / -2
         </p>
       )}
       {errorMsg && (

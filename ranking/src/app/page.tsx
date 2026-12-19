@@ -14,13 +14,16 @@ import {
   Upload,
 } from 'lucide-react';
 import { DESOLA_MEMBERS, DesolaMember } from '@/lib/constants';
+import { getDeviceHash } from '@/lib/device';
 import {
   buildFeedCacheKey,
   getCachedFeed,
+  invalidateVideosCache,
   patchVideoVoteInCache,
   setCachedFeed,
 } from '@/lib/client-cache';
 import { VideoItem, VoteUpdate } from '@/types/video';
+import { AdminEditModal, EditableVideo } from '@/components/AdminEditModal';
 import { VideoCard } from '@/components/VideoCard';
 import { VideoModal } from '@/components/VideoModal';
 
@@ -51,6 +54,7 @@ function HomeFeedContent() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
+  const [editingVideo, setEditingVideo] = useState<EditableVideo | null>(null);
 
   const requestIdRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -88,8 +92,10 @@ function HomeFeedContent() {
         if (member !== 'all') params.set('member', member);
         if (appliedQuery.trim()) params.set('q', appliedQuery.trim());
 
+        const deviceHash = await getDeviceHash();
         const res = await fetch(`/api/videos?${params.toString()}`, {
           cache: 'no-store',
+          headers: deviceHash ? { 'x-desola-device': deviceHash } : undefined,
         });
         if (!res.ok) return;
 
@@ -222,6 +228,54 @@ function HomeFeedContent() {
     patchVideoVoteInCache(videoId, update);
   };
 
+  const handleVideoEdited = (updated: {
+    id: number;
+    title: string;
+    description: string | null;
+    members: DesolaMember[];
+  }) => {
+    setVideos((prev) =>
+      prev.map((v) =>
+        v.id === updated.id
+          ? {
+              ...v,
+              title: updated.title,
+              description: updated.description,
+              members: updated.members,
+            }
+          : v
+      )
+    );
+    setSelectedVideo((prev) =>
+      prev && prev.id === updated.id
+        ? {
+            ...prev,
+            title: updated.title,
+            description: updated.description,
+            members: updated.members,
+          }
+        : prev
+    );
+    invalidateVideosCache();
+  };
+
+  const handleDeleteVideo = async (video: VideoItem) => {
+    if (!window.confirm(`Excluir o clipe "${video.title}"?`)) return;
+    const res = await fetch(`/api/videos/${video.id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      window.alert(data.error || 'Não foi possível excluir o clipe.');
+      return;
+    }
+    setVideos((prev) => prev.filter((v) => v.id !== video.id));
+    setSelectedVideo((prev) => (prev?.id === video.id ? null : prev));
+    setStats((prev) => ({
+      ...prev,
+      totalVideos: Math.max(0, prev.totalVideos - 1),
+    }));
+    invalidateVideosCache();
+  };
+
   return (
     <div className="space-y-8 pb-10">
       {/* Hero Section */}
@@ -238,8 +292,8 @@ function HomeFeedContent() {
               </h1>
               <p className="text-sm sm:text-base font-medium text-[#0D0D0D] max-w-2xl bg-white/90 backdrop-blur-sm border-2 border-[#0D0D0D] p-3.5 rounded-lg">
                 Envie seu clipe ou momento favorito dos vídeos do De Sola e vote nos melhores:
-                {' '}<strong>Bom (+2)</strong>, <strong>Médio (+1)</strong> ou{' '}
-                <strong>Ruim (-2)</strong>. A comunidade decide o ranking!
+                {' '}logados valem <strong>+2 / +1 / -2</strong> e visitantes valem{' '}
+                <strong>+1 / 0 / -1</strong>. A comunidade decide o ranking!
               </p>
 
               <div className="flex flex-wrap gap-3 pt-1">
@@ -446,6 +500,8 @@ function HomeFeedContent() {
                   video={video}
                   onMemberClick={(m: DesolaMember) => handleMemberChange(m)}
                   onExpand={(v) => setSelectedVideo(v)}
+                  onEdit={(v) => setEditingVideo(v)}
+                  onDelete={handleDeleteVideo}
                   onVoteSuccess={handleVoteSuccess}
                 />
               ))}
@@ -484,6 +540,12 @@ function HomeFeedContent() {
         video={selectedVideo}
         onClose={() => setSelectedVideo(null)}
         onVoteSuccess={handleVoteSuccess}
+      />
+
+      <AdminEditModal
+        video={editingVideo}
+        onClose={() => setEditingVideo(null)}
+        onSaved={handleVideoEdited}
       />
     </div>
   );

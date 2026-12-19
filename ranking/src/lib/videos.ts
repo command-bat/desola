@@ -71,7 +71,7 @@ export async function getUserVotesMap(
   videoIds: number[],
   userId: number | null,
   voterToken: string | null,
-  ipAddress: string
+  deviceFingerprint?: string | null
 ): Promise<Map<number, VoteType>> {
   const map = new Map<number, VoteType>();
   if (videoIds.length === 0) return map;
@@ -79,38 +79,36 @@ export async function getUserVotesMap(
   let rows: Array<{ video_id: number; vote_type: VoteType }> = [];
 
   if (userId !== null) {
-    if (voterToken) {
-      rows = (await sql`
-        SELECT video_id, vote_type
-        FROM votes
-        WHERE video_id = ANY(${videoIds}::int[])
-          AND (user_id = ${userId} OR voter_token = ${voterToken})
-      `) as Array<{ video_id: number; vote_type: VoteType }>;
-    } else {
-      rows = (await sql`
-        SELECT video_id, vote_type
-        FROM votes
-        WHERE video_id = ANY(${videoIds}::int[])
-          AND user_id = ${userId}
-      `) as Array<{ video_id: number; vote_type: VoteType }>;
-    }
-  } else {
-    if (voterToken) {
-      rows = (await sql`
-        SELECT video_id, vote_type
-        FROM votes
-        WHERE video_id = ANY(${videoIds}::int[])
-          AND (voter_token = ${voterToken} OR (user_id IS NULL AND ip_address = ${ipAddress}))
-      `) as Array<{ video_id: number; vote_type: VoteType }>;
-    } else {
-      rows = (await sql`
-        SELECT video_id, vote_type
-        FROM votes
-        WHERE video_id = ANY(${videoIds}::int[])
-          AND user_id IS NULL
-          AND ip_address = ${ipAddress}
-      `) as Array<{ video_id: number; vote_type: VoteType }>;
-    }
+    rows = (await sql`
+      SELECT video_id, vote_type
+      FROM votes
+      WHERE video_id = ANY(${videoIds}::int[])
+        AND user_id = ${userId}
+    `) as Array<{ video_id: number; vote_type: VoteType }>;
+  } else if (voterToken && deviceFingerprint) {
+    rows = (await sql`
+      SELECT video_id, vote_type
+      FROM votes
+      WHERE video_id = ANY(${videoIds}::int[])
+        AND user_id IS NULL
+        AND (voter_token = ${voterToken} OR device_fingerprint = ${deviceFingerprint})
+    `) as Array<{ video_id: number; vote_type: VoteType }>;
+  } else if (voterToken) {
+    rows = (await sql`
+      SELECT video_id, vote_type
+      FROM votes
+      WHERE video_id = ANY(${videoIds}::int[])
+        AND user_id IS NULL
+        AND voter_token = ${voterToken}
+    `) as Array<{ video_id: number; vote_type: VoteType }>;
+  } else if (deviceFingerprint) {
+    rows = (await sql`
+      SELECT video_id, vote_type
+      FROM votes
+      WHERE video_id = ANY(${videoIds}::int[])
+        AND user_id IS NULL
+        AND device_fingerprint = ${deviceFingerprint}
+    `) as Array<{ video_id: number; vote_type: VoteType }>;
   }
 
   for (const r of rows) {
@@ -127,12 +125,12 @@ export async function hydrateVideos(
   rows: RawVideoRow[],
   userId: number | null,
   voterToken: string | null,
-  ipAddress: string
+  deviceFingerprint?: string | null
 ): Promise<VideoDTO[]> {
   const ids = rows.map((r) => r.id);
   const [membersMap, votesMap] = await Promise.all([
     getMembersMap(sql, ids),
-    getUserVotesMap(sql, ids, userId, voterToken, ipAddress),
+    getUserVotesMap(sql, ids, userId, voterToken, deviceFingerprint),
   ]);
 
   return rows.map((r) => ({

@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { getBlobAccess, toPlayableMediaUrl } from '@/lib/blob';
-import { getClientIp, getVoterTokenFromRequest, isIpBanned } from '@/lib/request';
+import { computeDeviceFingerprint, getClientIp, getVoterTokenFromRequest, isIpBanned } from '@/lib/request';
 import { hydrateVideos, RawVideoRow } from '@/lib/videos';
 import {
   ALLOWED_THUMB_EXTENSIONS,
@@ -32,8 +32,9 @@ export async function GET(req: NextRequest) {
   try {
     const sql = await getDb();
     const user = await getCurrentUser();
-    const ip = getClientIp(req);
-    const { token: voterToken } = getVoterTokenFromRequest(req);
+    const deviceFingerprint = req.headers.get('x-desola-device')
+      ? computeDeviceFingerprint(req)
+      : null;
 
     const { searchParams } = new URL(req.url);
     const sortParam = searchParams.get('sort') || 'newest';
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
     const offset = (page - 1) * limit;
     const includeStats = page === 1 && searchParams.get('includeStats') !== '0';
 
-    const whereClauses: string[] = [];
+    const whereClauses: string[] = ['v.deleted_at IS NULL'];
     const params: Array<string | number> = [];
 
     if (memberParam && memberParam !== 'all') {
@@ -104,8 +105,8 @@ export async function GET(req: NextRequest) {
         sql,
         pageRows,
         user?.id ?? null,
-        req.cookies.get('desola_voter_id')?.value ?? voterToken,
-        ip
+        req.cookies.get('desola_voter_id')?.value ?? null,
+        deviceFingerprint
       ),
       includeStats
         ? sql`
@@ -113,11 +114,15 @@ export async function GET(req: NextRequest) {
               COUNT(*)::int AS total_videos,
               COALESCE(SUM(bom_count + medio_count + ruim_count), 0)::int AS total_votes
             FROM videos
+            WHERE deleted_at IS NULL
           `
         : Promise.resolve(null),
       includeStats
         ? sql`
-            SELECT title FROM videos ORDER BY score DESC, bom_count DESC, created_at DESC, id DESC LIMIT 1
+            SELECT title FROM videos
+            WHERE deleted_at IS NULL
+            ORDER BY score DESC, bom_count DESC, created_at DESC, id DESC
+            LIMIT 1
           `
         : Promise.resolve(null),
     ]);

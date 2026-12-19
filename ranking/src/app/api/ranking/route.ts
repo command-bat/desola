@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
-import { getClientIp, getVoterTokenFromRequest } from '@/lib/request';
+import { computeDeviceFingerprint } from '@/lib/request';
 import { DESOLA_MEMBERS } from '@/lib/constants';
 import { hydrateVideos, RawVideoRow } from '@/lib/videos';
 
@@ -9,8 +9,9 @@ export async function GET(req: NextRequest) {
   try {
     const sql = await getDb();
     const user = await getCurrentUser();
-    const ip = getClientIp(req);
-    const { token: voterToken } = getVoterTokenFromRequest(req);
+    const deviceFingerprint = req.headers.get('x-desola-device')
+      ? computeDeviceFingerprint(req)
+      : null;
 
     const { searchParams } = new URL(req.url);
     const memberParam = searchParams.get('member') || 'all';
@@ -30,11 +31,12 @@ export async function GET(req: NextRequest) {
         ? sql`
             SELECT COUNT(*)::int AS total
             FROM videos v
-            WHERE EXISTS (
-              SELECT 1 FROM video_members vm WHERE vm.video_id = v.id AND vm.member_name = ${memberParam}
-            )
+            WHERE v.deleted_at IS NULL
+              AND EXISTS (
+                SELECT 1 FROM video_members vm WHERE vm.video_id = v.id AND vm.member_name = ${memberParam}
+              )
           `
-        : sql`SELECT COUNT(*)::int AS total FROM videos`,
+        : sql`SELECT COUNT(*)::int AS total FROM videos WHERE deleted_at IS NULL`,
       hasMemberFilter
         ? sql`
             SELECT
@@ -43,9 +45,10 @@ export async function GET(req: NextRequest) {
               v.score, v.bom_count, v.medio_count, v.ruim_count, v.created_at
             FROM videos v
             JOIN users u ON u.id = v.uploader_id
-            WHERE EXISTS (
-              SELECT 1 FROM video_members vm WHERE vm.video_id = v.id AND vm.member_name = ${memberParam}
-            )
+            WHERE v.deleted_at IS NULL
+              AND EXISTS (
+                SELECT 1 FROM video_members vm WHERE vm.video_id = v.id AND vm.member_name = ${memberParam}
+              )
             ORDER BY v.score DESC, v.bom_count DESC, v.created_at DESC, v.id DESC
             LIMIT ${limit} OFFSET ${offset}
           `
@@ -56,6 +59,7 @@ export async function GET(req: NextRequest) {
               v.score, v.bom_count, v.medio_count, v.ruim_count, v.created_at
             FROM videos v
             JOIN users u ON u.id = v.uploader_id
+            WHERE v.deleted_at IS NULL
             ORDER BY v.score DESC, v.bom_count DESC, v.created_at DESC, v.id DESC
             LIMIT ${limit} OFFSET ${offset}
           `,
@@ -67,6 +71,7 @@ export async function GET(req: NextRequest) {
               COALESCE(SUM(v.score), 0)::int AS total_score
             FROM video_members vm
             JOIN videos v ON v.id = vm.video_id
+            WHERE v.deleted_at IS NULL
             GROUP BY vm.member_name
           `
         : Promise.resolve(null),
@@ -88,8 +93,8 @@ export async function GET(req: NextRequest) {
         sql,
         rows,
         user?.id ?? null,
-        req.cookies.get('desola_voter_id')?.value ?? voterToken,
-        ip
+        req.cookies.get('desola_voter_id')?.value ?? null,
+        deviceFingerprint
       )
     ).map((v, idx) => ({
       ...v,

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
 import { getDb } from './db';
 
@@ -41,6 +41,22 @@ export async function isIpBanned(
 
   if (!rows[0]) return { banned: false };
   return { banned: true, reason: rows[0].reason };
+}
+
+export function computeDeviceFingerprint(
+  req: NextRequest,
+  clientDeviceHash?: string | null
+): string {
+  const ip = getClientIp(req);
+  const headerHash = req.headers.get('x-desola-device');
+  const candidate = (clientDeviceHash || headerHash || '').trim();
+  const validClientHash = /^[a-zA-Z0-9_-]{16,128}$/.test(candidate) ? candidate : null;
+
+  const ua = req.headers.get('user-agent') || 'unknown-ua';
+  const lang = req.headers.get('accept-language') || 'unknown-lang';
+  const source = validClientHash || `${ua}|${lang}`;
+
+  return createHash('sha256').update(`${source}|${ip}`).digest('hex');
 }
 
 export function getVoterTokenFromRequest(req: NextRequest): { token: string; isNew: boolean } {

@@ -32,18 +32,18 @@ export function Footer() {
             <ul className="space-y-1.5 text-sm text-neutral-300">
               <li>
                 <span className="inline-block w-16 font-bold text-green-400">BOM</span>
-                <span>+2 pontos para o vídeo</span>
+                <span>+2 pts (logado) / +1 pt (visitante)</span>
               </li>
               <li>
                 <span className="inline-block w-16 font-bold text-amber-400">MÉDIO</span>
-                <span>+1 ponto para o vídeo</span>
+                <span>+1 pt (logado) / 0 pts (visitante)</span>
               </li>
               <li>
                 <span className="inline-block w-16 font-bold text-red-400">RUIM</span>
-                <span>-2 pontos (o vídeo perde pontos!)</span>
+                <span>-2 pts (logado) / -1 pt (visitante)</span>
               </li>
               <li className="text-xs text-neutral-400 pt-1">
-                * Qualquer visitante pode votar 1 vez por vídeo, mesmo deslogado.
+                * Limite de 1 voto por pessoa/dispositivo em cada vídeo.
               </li>
             </ul>
           </div>

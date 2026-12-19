@@ -58,13 +58,25 @@ export const MEMBER_STYLES: Record<
   },
 };
 
-export const VOTE_POINTS = {
+export const AUTH_VOTE_POINTS = {
   BOM: 2,
   MEDIO: 1,
   RUIM: -2,
 } as const;
 
-export type VoteType = keyof typeof VOTE_POINTS;
+export const GUEST_VOTE_POINTS = {
+  BOM: 1,
+  MEDIO: 0,
+  RUIM: -1,
+} as const;
+
+export const VOTE_POINTS = AUTH_VOTE_POINTS;
+
+export type VoteType = keyof typeof AUTH_VOTE_POINTS;
+
+export function getVotePoints(voteType: VoteType, isAuthenticated: boolean): number {
+  return isAuthenticated ? AUTH_VOTE_POINTS[voteType] : GUEST_VOTE_POINTS[voteType];
+}
 
 export const MAX_VIDEO_SIZE_BYTES = 150 * 1024 * 1024; // 150 MB
 export const MAX_THUMB_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -77,7 +89,4 @@ export const OFFICIAL_LINKS = [
   { label: 'Vídeos no YouTube', href: 'https://www.youtube.com/@DeSolaOficial/videos' },
   { label: 'Instagram', href: 'https://www.instagram.com/desolaoficial/' },
   { label: 'X (Twitter)', href: 'https://x.com/desolaoficial' },
-  { label: 'Portal De Sola', href: 'https://portaldesola.com/' },
-  { label: 'De Sola Blog', href: 'https://desola.blog/' },
-  { label: 'Wikipedia', href: 'https://pt.wikipedia.org/wiki/De_Sola' },
 ] as const;

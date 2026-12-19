@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Award, ChevronLeft, ChevronRight, Crown, Play, RefreshCw, Trophy, User } from 'lucide-react';
 import { DESOLA_MEMBERS } from '@/lib/constants';
+import { getDeviceHash } from '@/lib/device';
 import {
   buildRankingCacheKey,
   getCachedMemberStats,
@@ -96,8 +97,10 @@ function RankingContent() {
         if (memberFilter !== 'all') params.set('member', memberFilter);
         if (cachedStats && !forceRefresh) params.set('includeMemberStats', '0');
 
+        const deviceHash = await getDeviceHash();
         const res = await fetch(`/api/ranking?${params.toString()}`, {
           cache: 'no-store',
+          headers: deviceHash ? { 'x-desola-device': deviceHash } : undefined,
         });
         if (res.ok) {
           const data = await res.json();
@@ -221,7 +224,7 @@ function RankingContent() {
             Ranking dos Melhores Clipes &amp; Momentos
           </h1>
           <p className="text-sm font-medium text-[#0D0D0D]/80">
-            Pontuação em tempo real baseada nos votos da comunidade: Bom (+2), Médio (+1), Ruim (-2).
+            Pontuação em tempo real: usuários logados (+2 / +1 / -2) e visitantes (+1 / 0 / -1).
           </p>
         </div>
 

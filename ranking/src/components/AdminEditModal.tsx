@@ -4,11 +4,16 @@ import React, { useEffect, useState } from 'react';
 import { Save, X } from 'lucide-react';
 import { DESOLA_MEMBERS, DesolaMember } from '@/lib/constants';
 
-export interface AdminVideoRow {
+export interface EditableVideo {
   id: number;
   title: string;
   description: string | null;
   members: DesolaMember[];
+}
+
+export interface AdminVideoRow extends EditableVideo {
+  videoUrl: string;
+  thumbnailUrl?: string | null;
   uploader: {
     id: number;
     username: string;
@@ -20,12 +25,19 @@ export interface AdminVideoRow {
   medioCount: number;
   ruimCount: number;
   createdAt: string;
+  deletedAt: string | null;
+  deletedByUsername: string | null;
 }
 
 interface AdminEditModalProps {
-  video: AdminVideoRow | null;
+  video: EditableVideo | null;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (updated: {
+    id: number;
+    title: string;
+    description: string | null;
+    members: DesolaMember[];
+  }) => void;
 }
 
 export function AdminEditModal({ video, onClose, onSaved }: AdminEditModalProps) {
@@ -62,7 +74,7 @@ export function AdminEditModal({ video, onClose, onSaved }: AdminEditModalProps)
     setError(null);
 
     try {
-      const res = await fetch(`/api/admin/videos/${video.id}`, {
+      const res = await fetch(`/api/videos/${video.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -76,7 +88,7 @@ export function AdminEditModal({ video, onClose, onSaved }: AdminEditModalProps)
         setError(data.error || 'Erro ao salvar alterações.');
         return;
       }
-      onSaved();
+      onSaved(data.video);
       onClose();
     } catch {
       setError('Erro de conexão ao salvar.');
@@ -95,7 +107,7 @@ export function AdminEditModal({ video, onClose, onSaved }: AdminEditModalProps)
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-[#0D0D0D] text-white px-5 py-3 flex items-center justify-between border-b-4 border-[#FFD600]">
-          <h3 className="font-display text-sm uppercase">Editar Vídeo #{video.id}</h3>
+          <h3 className="font-display text-sm uppercase">Editar Clipe #{video.id}</h3>
           <button type="button" onClick={onClose} className="p-1 hover:bg-neutral-800 rounded">
             <X className="w-5 h-5" />
           </button>

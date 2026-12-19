@@ -36,6 +36,22 @@ export async function PATCH(
     }
 
     const body = await req.json();
+    const sql = await getDb();
+
+    if (body?.restore === true) {
+      const restored = (await sql`
+        UPDATE videos
+        SET deleted_at = NULL, deleted_by = NULL, updated_at = ${new Date().toISOString()}
+        WHERE id = ${videoId}
+        RETURNING id
+      `) as Array<{ id: number }>;
+
+      if (!restored[0]) {
+        return NextResponse.json({ error: 'Vídeo não encontrado.' }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, restored: true });
+    }
+
     const titleCheck = validateTitle(body?.title);
     if (!titleCheck.ok) {
       return NextResponse.json({ error: titleCheck.error }, { status: 400 });
@@ -49,7 +65,6 @@ export async function PATCH(
       return NextResponse.json({ error: membersCheck.error }, { status: 400 });
     }
 
-    const sql = await getDb();
     const existing = (await sql`
       SELECT id FROM videos WHERE id = ${videoId} LIMIT 1
     `) as Array<{ id: number }>;
@@ -88,7 +103,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireAdmin();
@@ -101,21 +116,38 @@ export async function DELETE(
       return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
     }
 
+    const permanent = new URL(req.url).searchParams.get('permanent') === 'true';
     const sql = await getDb();
-    const deleted = (await sql`
-      DELETE FROM videos
-      WHERE id = ${videoId}
-      RETURNING video_url, thumbnail_url
-    `) as Array<{ video_url: string; thumbnail_url: string | null }>;
 
-    if (!deleted[0]) {
+    if (permanent) {
+      const deleted = (await sql`
+        DELETE FROM videos
+        WHERE id = ${videoId}
+        RETURNING video_url, thumbnail_url
+      `) as Array<{ video_url: string; thumbnail_url: string | null }>;
+
+      if (!deleted[0]) {
+        return NextResponse.json({ error: 'Vídeo não encontrado.' }, { status: 404 });
+      }
+
+      await deleteStoredFileIfNeeded(deleted[0].video_url);
+      await deleteStoredFileIfNeeded(deleted[0].thumbnail_url);
+
+      return NextResponse.json({ ok: true, permanent: true });
+    }
+
+    const softDeleted = (await sql`
+      UPDATE videos
+      SET deleted_at = ${new Date().toISOString()}, deleted_by = ${auth.user.id}
+      WHERE id = ${videoId}
+      RETURNING id
+    `) as Array<{ id: number }>;
+
+    if (!softDeleted[0]) {
       return NextResponse.json({ error: 'Vídeo não encontrado.' }, { status: 404 });
     }
 
-    await deleteStoredFileIfNeeded(deleted[0].video_url);
-    await deleteStoredFileIfNeeded(deleted[0].thumbnail_url);
-
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, permanent: false });
   } catch (err) {
     console.error('DELETE /api/admin/videos/[id] error:', err);
     return NextResponse.json({ error: 'Erro ao remover vídeo.' }, { status: 500 });

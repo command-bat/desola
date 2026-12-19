@@ -7,7 +7,9 @@ import {
   Edit3,
   Film,
   Globe,
+  Play,
   PlusCircle,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -41,6 +43,8 @@ interface BannedIpRow {
 export default function AdminPage() {
   const { user, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<'videos' | 'users' | 'ips'>('videos');
+  const [videoFilter, setVideoFilter] = useState<'all' | 'active' | 'deleted'>('all');
+  const [previewVideo, setPreviewVideo] = useState<AdminVideoRow | null>(null);
 
   const [videos, setVideos] = useState<AdminVideoRow[]>([]);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -89,15 +93,43 @@ export default function AdminPage() {
     setTimeout(() => setFeedback(null), 5000);
   };
 
-  const handleDeleteVideo = async (video: AdminVideoRow) => {
-    if (!window.confirm(`Excluir permanentemente o vídeo "${video.title}"?`)) return;
-    const res = await fetch(`/api/admin/videos/${video.id}`, { method: 'DELETE' });
+  const handleDeleteVideo = async (video: AdminVideoRow, permanent = false) => {
+    const confirmMsg = permanent
+      ? `EXCLUIR DEFINITIVAMENTE o vídeo "${video.title}"? O arquivo e os votos serão apagados para sempre.`
+      : `Excluir o vídeo "${video.title}" da tela pública? (Ele continuará visível aqui no Admin.)`;
+    if (!window.confirm(confirmMsg)) return;
+
+    const url = permanent
+      ? `/api/admin/videos/${video.id}?permanent=true`
+      : `/api/admin/videos/${video.id}`;
+    const res = await fetch(url, { method: 'DELETE' });
     const data = await res.json();
     if (!res.ok) {
       showMsg('err', data.error || 'Erro ao excluir vídeo.');
       return;
     }
-    showMsg('ok', 'Vídeo removido com sucesso.');
+    showMsg(
+      'ok',
+      permanent
+        ? 'Vídeo apagado definitivamente.'
+        : 'Vídeo excluído da tela pública (mantido no arquivo do Admin).'
+    );
+    invalidateVideosCache();
+    loadAll();
+  };
+
+  const handleRestoreVideo = async (video: AdminVideoRow) => {
+    const res = await fetch(`/api/admin/videos/${video.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restore: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showMsg('err', data.error || 'Erro ao restaurar vídeo.');
+      return;
+    }
+    showMsg('ok', `Vídeo "${video.title}" restaurado para a tela pública.`);
     invalidateVideosCache();
     loadAll();
   };
@@ -261,89 +293,177 @@ export default function AdminPage() {
           Carregando dados administrativos...
         </div>
       ) : tab === 'videos' ? (
-        <div className="card-brutal bg-white rounded-xl overflow-hidden">
-          <div className="divide-y-2 divide-[#0D0D0D]/15">
-            {videos.length === 0 ? (
-              <div className="p-8 text-center text-sm text-neutral-500">
-                Nenhum vídeo cadastrado.
-              </div>
-            ) : (
-              videos.map((v) => (
-                <div
-                  key={v.id}
-                  className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#FFFDF2]"
-                >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-anton text-sm bg-[#FFD600] border-2 border-[#0D0D0D] px-2 py-0.5 rounded">
-                        {v.score > 0 ? `+${v.score}` : v.score} pts
-                      </span>
-                      <h3 className="font-display text-sm sm:text-base">{v.title}</h3>
-                    </div>
-                    {v.description && (
-                      <p className="text-xs text-neutral-600 line-clamp-1">{v.description}</p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {v.members.map((m) => (
-                        <MemberBadge key={m} member={m} size="sm" />
-                      ))}
-                    </div>
-                    <div className="text-xs text-neutral-600 flex flex-wrap gap-3 pt-0.5">
-                      <span>
-                        Enviado por <strong>@{v.uploader.username}</strong>
-                        {v.uploader.isBanned && (
-                          <span className="ml-1 text-red-600 font-bold">(BANIDO)</span>
-                        )}
-                      </span>
-                      {v.uploaderIp && (
-                        <span>
-                          IP: <code className="bg-neutral-200 px-1 rounded">{v.uploaderIp}</code>
-                        </span>
-                      )}
-                      <span>
-                        Votos: {v.bomCount} Bom / {v.medioCount} Médio / {v.ruimCount} Ruim
-                      </span>
-                    </div>
-                  </div>
+        <div className="space-y-4">
+          {(() => {
+            const deletedCount = videos.filter((v) => Boolean(v.deletedAt)).length;
+            const activeCount = videos.length - deletedCount;
+            const filteredVideos = videos.filter((v) => {
+              if (videoFilter === 'active') return !v.deletedAt;
+              if (videoFilter === 'deleted') return Boolean(v.deletedAt);
+              return true;
+            });
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setEditingVideo(v)}
-                      className="btn-brutal bg-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" /> Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteVideo(v)}
-                      className="btn-brutal bg-red-600 text-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Excluir
-                    </button>
-                    {v.uploader.id !== user.id && !v.uploader.isBanned && (
-                      <button
-                        type="button"
-                        onClick={() => handleBanUser(v.uploader.id, v.uploader.username)}
-                        className="btn-brutal bg-amber-400 text-[#0D0D0D] px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
-                      >
-                        <Ban className="w-3.5 h-3.5" /> Banir Login
-                      </button>
-                    )}
-                    {v.uploaderIp && (
-                      <button
-                        type="button"
-                        onClick={() => handleBanIp(v.uploaderIp!)}
-                        className="btn-brutal bg-[#0D0D0D] text-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
-                      >
-                        <Globe className="w-3.5 h-3.5" /> Banir IP
-                      </button>
+            return (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVideoFilter('all')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase border-2 border-[#0D0D0D] ${
+                      videoFilter === 'all' ? 'bg-[#0D0D0D] text-[#FFD600]' : 'bg-white text-[#0D0D0D]'
+                    }`}
+                  >
+                    Todos ({videos.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVideoFilter('active')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase border-2 border-[#0D0D0D] ${
+                      videoFilter === 'active' ? 'bg-[#FFD600] text-[#0D0D0D]' : 'bg-white text-[#0D0D0D]'
+                    }`}
+                  >
+                    Ativos ({activeCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVideoFilter('deleted')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase border-2 border-[#0D0D0D] ${
+                      videoFilter === 'deleted' ? 'bg-red-600 text-white' : 'bg-white text-red-700'
+                    }`}
+                  >
+                    Excluídos ({deletedCount})
+                  </button>
+                </div>
+
+                <div className="card-brutal bg-white rounded-xl overflow-hidden">
+                  <div className="divide-y-2 divide-[#0D0D0D]/15">
+                    {filteredVideos.length === 0 ? (
+                      <div className="p-8 text-center text-sm text-neutral-500">
+                        Nenhum vídeo nesta visualização.
+                      </div>
+                    ) : (
+                      filteredVideos.map((v) => {
+                        const isDeleted = Boolean(v.deletedAt);
+                        return (
+                          <div
+                            key={v.id}
+                            className={`p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                              isDeleted ? 'bg-red-50/50 hover:bg-red-50' : 'hover:bg-[#FFFDF2]'
+                            }`}
+                          >
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-anton text-sm bg-[#FFD600] border-2 border-[#0D0D0D] px-2 py-0.5 rounded">
+                                  {v.score > 0 ? `+${v.score}` : v.score} pts
+                                </span>
+                                {isDeleted && (
+                                  <span className="font-display text-[10px] uppercase bg-red-600 text-white border-2 border-[#0D0D0D] px-2 py-0.5 rounded">
+                                    EXCLUÍDO
+                                  </span>
+                                )}
+                                <h3 className="font-display text-sm sm:text-base">{v.title}</h3>
+                              </div>
+                              {v.description && (
+                                <p className="text-xs text-neutral-600 line-clamp-1">{v.description}</p>
+                              )}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {v.members.map((m) => (
+                                  <MemberBadge key={m} member={m} size="sm" />
+                                ))}
+                              </div>
+                              <div className="text-xs text-neutral-600 flex flex-wrap gap-3 pt-0.5">
+                                <span>
+                                  Enviado por <strong>@{v.uploader.username}</strong>
+                                  {v.uploader.isBanned && (
+                                    <span className="ml-1 text-red-600 font-bold">(BANIDO)</span>
+                                  )}
+                                </span>
+                                {v.uploaderIp && (
+                                  <span>
+                                    IP: <code className="bg-neutral-200 px-1 rounded">{v.uploaderIp}</code>
+                                  </span>
+                                )}
+                                <span>
+                                  Votos: {v.bomCount} Bom / {v.medioCount} Médio / {v.ruimCount} Ruim
+                                </span>
+                                {isDeleted && v.deletedAt && (
+                                  <span className="text-red-700 font-bold">
+                                    Excluído {v.deletedByUsername ? `por @${v.deletedByUsername}` : ''} em{' '}
+                                    {new Date(v.deletedAt).toLocaleString('pt-BR')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewVideo(v)}
+                                className="btn-brutal bg-[#FFD600] text-[#0D0D0D] px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                              >
+                                <Play className="w-3.5 h-3.5" /> Assistir
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingVideo(v)}
+                                className="btn-brutal bg-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" /> Editar
+                              </button>
+                              {isDeleted ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRestoreVideo(v)}
+                                    className="btn-brutal bg-green-600 text-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" /> Restaurar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteVideo(v, true)}
+                                    className="btn-brutal bg-red-700 text-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" /> Apagar Definitivo
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteVideo(v, false)}
+                                  className="btn-brutal bg-red-600 text-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Excluir
+                                </button>
+                              )}
+                              {v.uploader.id !== user.id && !v.uploader.isBanned && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleBanUser(v.uploader.id, v.uploader.username)}
+                                  className="btn-brutal bg-amber-400 text-[#0D0D0D] px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                                >
+                                  <Ban className="w-3.5 h-3.5" /> Banir Login
+                                </button>
+                              )}
+                              {v.uploaderIp && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleBanIp(v.uploaderIp!)}
+                                  className="btn-brutal bg-[#0D0D0D] text-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1"
+                                >
+                                  <Globe className="w-3.5 h-3.5" /> Banir IP
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+              </>
+            );
+          })()}
         </div>
       ) : tab === 'users' ? (
         <div className="card-brutal bg-white rounded-xl overflow-x-auto">
@@ -517,6 +637,46 @@ export default function AdminPage() {
           loadAll();
         }}
       />
+
+      {previewVideo && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setPreviewVideo(null)}
+        >
+          <div
+            className="card-brutal bg-white w-full max-w-2xl rounded-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#0D0D0D] text-white px-4 py-3 flex items-center justify-between border-b-4 border-[#FFD600]">
+              <div className="flex items-center gap-2 min-w-0">
+                {previewVideo.deletedAt && (
+                  <span className="bg-red-600 text-white text-[10px] font-display px-2 py-0.5 rounded uppercase shrink-0">
+                    EXCLUÍDO
+                  </span>
+                )}
+                <h3 className="font-display text-sm truncate">{previewVideo.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewVideo(null)}
+                className="text-xs font-bold uppercase px-2 py-1 hover:bg-neutral-800 rounded"
+              >
+                Fechar
+              </button>
+            </div>
+            <div className="aspect-video bg-black">
+              <video
+                src={previewVideo.videoUrl}
+                poster={previewVideo.thumbnailUrl || undefined}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

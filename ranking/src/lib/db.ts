@@ -65,9 +65,14 @@ async function initSchema(sql: SqlClient): Promise<void> {
       medio_count INTEGER NOT NULL DEFAULT 0,
       ruim_count INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ
+      updated_at TIMESTAMPTZ,
+      deleted_at TIMESTAMPTZ,
+      deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL
     )
   `;
+
+  await sql`ALTER TABLE videos ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE videos ADD COLUMN IF NOT EXISTS deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS video_members (
@@ -84,20 +89,25 @@ async function initSchema(sql: SqlClient): Promise<void> {
       user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
       voter_token TEXT NOT NULL,
       ip_address TEXT NOT NULL,
+      device_fingerprint TEXT,
       vote_type TEXT NOT NULL CHECK (vote_type IN ('BOM', 'MEDIO', 'RUIM')),
       points INTEGER NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
 
+  await sql`ALTER TABLE votes ADD COLUMN IF NOT EXISTS device_fingerprint TEXT`;
+
   await sql`CREATE INDEX IF NOT EXISTS idx_videos_score ON videos(score DESC, created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_videos_created_at ON videos(created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_videos_rank_order ON videos(score DESC, bom_count DESC, created_at DESC, id DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_videos_created_id ON videos(created_at DESC, id DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_videos_deleted_at ON videos(deleted_at)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_video_members_member ON video_members(member_name)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_user ON votes(video_id, user_id)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_token ON votes(video_id, voter_token)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_ip ON votes(video_id, ip_address)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_device ON votes(video_id, device_fingerprint)`;
 }
 
 export async function getDb(): Promise<SqlClient> {
