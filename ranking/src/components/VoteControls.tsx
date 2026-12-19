@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { MinusCircle, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { VoteType } from '@/lib/constants';
+import { VoteUpdate } from '@/types/video';
 
 interface VoteControlsProps {
   videoId: number;
@@ -11,14 +12,7 @@ interface VoteControlsProps {
   medioCount: number;
   ruimCount: number;
   userVote: VoteType | null;
-  onVoted?: (update: {
-    score: number;
-    bomCount: number;
-    medioCount: number;
-    ruimCount: number;
-    totalVotes: number;
-    userVote: VoteType;
-  }) => void;
+  onVoted?: (update: VoteUpdate) => void;
 }
 
 export function VoteControls({
@@ -33,7 +27,7 @@ export function VoteControls({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleVote = async (voteType: VoteType) => {
-    if (submitting || userVote) return;
+    if (submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
 
@@ -47,16 +41,6 @@ export function VoteControls({
       const data = await res.json();
       if (!res.ok) {
         setErrorMsg(data.error || 'Não foi possível registrar o voto.');
-        if (data.userVote && onVoted) {
-          onVoted({
-            score: data.score ?? 0,
-            bomCount,
-            medioCount,
-            ruimCount,
-            totalVotes: bomCount + medioCount + ruimCount,
-            userVote: data.userVote,
-          });
-        }
         return;
       }
 
@@ -67,7 +51,8 @@ export function VoteControls({
           medioCount: data.medioCount,
           ruimCount: data.ruimCount,
           totalVotes: data.totalVotes,
-          userVote: data.userVote,
+          userVote: data.userVote ?? null,
+          deltaTotalVotes: data.deltaTotalVotes ?? 0,
         });
       }
     } catch {
@@ -77,23 +62,21 @@ export function VoteControls({
     }
   };
 
-  const disabled = Boolean(userVote) || submitting;
-
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-3 gap-2">
         <button
           type="button"
-          disabled={disabled}
+          disabled={submitting}
           onClick={() => handleVote('BOM')}
-          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold ${
+          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold cursor-pointer ${
             userVote === 'BOM'
-              ? 'bg-green-600 text-white ring-2 ring-[#0D0D0D]'
+              ? 'bg-green-600 text-white ring-2 ring-[#0D0D0D] hover:bg-green-700'
               : userVote
-              ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed shadow-none'
+              ? 'bg-neutral-100 text-neutral-400 hover:bg-green-500 hover:text-white'
               : 'bg-green-50 hover:bg-green-500 hover:text-white text-green-900'
           }`}
-          title="Bom (+2 pontos)"
+          title={userVote === 'BOM' ? 'Clique para remover seu voto' : 'Bom (+2 pontos)'}
         >
           <div className="flex items-center gap-1">
             <ThumbsUp className="w-3.5 h-3.5" />
@@ -104,16 +87,16 @@ export function VoteControls({
 
         <button
           type="button"
-          disabled={disabled}
+          disabled={submitting}
           onClick={() => handleVote('MEDIO')}
-          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold ${
+          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold cursor-pointer ${
             userVote === 'MEDIO'
-              ? 'bg-amber-500 text-[#0D0D0D] ring-2 ring-[#0D0D0D]'
+              ? 'bg-amber-500 text-[#0D0D0D] ring-2 ring-[#0D0D0D] hover:bg-amber-600'
               : userVote
-              ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed shadow-none'
+              ? 'bg-neutral-100 text-neutral-400 hover:bg-amber-400 hover:text-amber-900'
               : 'bg-amber-50 hover:bg-amber-400 text-amber-900'
           }`}
-          title="Médio (+1 ponto)"
+          title={userVote === 'MEDIO' ? 'Clique para remover seu voto' : 'Médio (+1 ponto)'}
         >
           <div className="flex items-center gap-1">
             <MinusCircle className="w-3.5 h-3.5" />
@@ -124,16 +107,16 @@ export function VoteControls({
 
         <button
           type="button"
-          disabled={disabled}
+          disabled={submitting}
           onClick={() => handleVote('RUIM')}
-          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold ${
+          className={`btn-brutal flex flex-col items-center justify-center py-2 px-1.5 rounded-md text-xs font-bold cursor-pointer ${
             userVote === 'RUIM'
-              ? 'bg-red-600 text-white ring-2 ring-[#0D0D0D]'
+              ? 'bg-red-600 text-white ring-2 ring-[#0D0D0D] hover:bg-red-700'
               : userVote
-              ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed shadow-none'
+              ? 'bg-neutral-100 text-neutral-400 hover:bg-red-600 hover:text-white'
               : 'bg-red-50 hover:bg-red-600 hover:text-white text-red-900'
           }`}
-          title="Ruim (-2 pontos)"
+          title={userVote === 'RUIM' ? 'Clique para remover seu voto' : 'Ruim (-2 pontos)'}
         >
           <div className="flex items-center gap-1">
             <ThumbsDown className="w-3.5 h-3.5" />
@@ -145,7 +128,8 @@ export function VoteControls({
 
       {userVote && (
         <p className="text-[11px] font-bold text-neutral-600 text-center">
-          Você votou: <span className="uppercase text-[#0D0D0D]">{userVote}</span>
+          Você votou: <span className="uppercase text-[#0D0D0D]">{userVote}</span>{' '}
+          <span className="font-normal">(clique novamente para remover)</span>
         </p>
       )}
       {errorMsg && (

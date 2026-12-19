@@ -3,8 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import { Calendar, Maximize2, Scissors, ShieldAlert, User } from 'lucide-react';
-import { DesolaMember, VoteType } from '@/lib/constants';
-import { VideoItem } from '@/types/video';
+import { DesolaMember } from '@/lib/constants';
+import { VideoItem, VoteUpdate } from '@/types/video';
 import { MemberBadge } from './MemberBadge';
 import { VoteControls } from './VoteControls';
 import { useAuth } from './AuthProvider';
@@ -13,17 +13,7 @@ interface VideoCardProps {
   video: VideoItem;
   onMemberClick?: (member: DesolaMember) => void;
   onExpand?: (video: VideoItem) => void;
-  onVoteSuccess?: (
-    videoId: number,
-    update: {
-      score: number;
-      bomCount: number;
-      medioCount: number;
-      ruimCount: number;
-      totalVotes: number;
-      userVote: VoteType;
-    }
-  ) => void;
+  onVoteSuccess?: (videoId: number, update: VoteUpdate) => void;
 }
 
 export function VideoCard({

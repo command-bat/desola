@@ -2,25 +2,14 @@
 
 import React from 'react';
 import { User, X } from 'lucide-react';
-import { VoteType } from '@/lib/constants';
-import { VideoItem } from '@/types/video';
+import { VideoItem, VoteUpdate } from '@/types/video';
 import { MemberBadge } from './MemberBadge';
 import { VoteControls } from './VoteControls';
 
 interface VideoModalProps {
   video: VideoItem | null;
   onClose: () => void;
-  onVoteSuccess?: (
-    videoId: number,
-    update: {
-      score: number;
-      bomCount: number;
-      medioCount: number;
-      ruimCount: number;
-      totalVotes: number;
-      userVote: VoteType;
-    }
-  ) => void;
+  onVoteSuccess?: (videoId: number, update: VoteUpdate) => void;
 }
 
 export function VideoModal({ video, onClose, onVoteSuccess }: VideoModalProps) {

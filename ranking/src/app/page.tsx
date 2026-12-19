@@ -8,12 +8,19 @@ import {
   Film,
   Flame,
   Loader2,
+  RefreshCw,
   Search,
   Trophy,
   Upload,
 } from 'lucide-react';
-import { DESOLA_MEMBERS, DesolaMember, VoteType } from '@/lib/constants';
-import { VideoItem } from '@/types/video';
+import { DESOLA_MEMBERS, DesolaMember } from '@/lib/constants';
+import {
+  buildFeedCacheKey,
+  getCachedFeed,
+  patchVideoVoteInCache,
+  setCachedFeed,
+} from '@/lib/client-cache';
+import { VideoItem, VoteUpdate } from '@/types/video';
 import { VideoCard } from '@/components/VideoCard';
 import { VideoModal } from '@/components/VideoModal';
 
@@ -49,7 +56,22 @@ function HomeFeedContent() {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   const fetchPage = useCallback(
-    async (targetPage: number, append: boolean) => {
+    async (targetPage: number, append: boolean, forceRefresh = false) => {
+      const cacheKey = buildFeedCacheKey(sort, member, appliedQuery);
+
+      if (!append && !forceRefresh && targetPage === 1) {
+        const cached = getCachedFeed(cacheKey);
+        if (cached) {
+          setVideos(cached.videos);
+          setPage(cached.page);
+          setHasMore(cached.hasMore);
+          setStats(cached.stats);
+          setLoading(false);
+          setLoadingMore(false);
+          return;
+        }
+      }
+
       const currentRequestId = ++requestIdRef.current;
       if (append) {
         setLoadingMore(true);
@@ -75,18 +97,34 @@ function HomeFeedContent() {
         if (currentRequestId !== requestIdRef.current) return;
 
         const incoming: VideoItem[] = data.videos || [];
+        const nextHasMore = Boolean(data.pagination?.hasMore);
+        const nextStats = data.stats ?? stats;
+
         if (append) {
           setVideos((prev) => {
             const seen = new Set(prev.map((v) => v.id));
             const uniqueNew = incoming.filter((v) => !seen.has(v.id));
-            return [...prev, ...uniqueNew];
+            const merged = [...prev, ...uniqueNew];
+            setCachedFeed(cacheKey, {
+              videos: merged,
+              page: targetPage,
+              hasMore: nextHasMore,
+              stats: nextStats,
+            });
+            return merged;
           });
         } else {
           setVideos(incoming);
+          setCachedFeed(cacheKey, {
+            videos: incoming,
+            page: targetPage,
+            hasMore: nextHasMore,
+            stats: nextStats,
+          });
         }
 
         setPage(targetPage);
-        setHasMore(Boolean(data.pagination?.hasMore));
+        setHasMore(nextHasMore);
         if (data.stats) setStats(data.stats);
       } finally {
         if (currentRequestId === requestIdRef.current) {
@@ -95,7 +133,7 @@ function HomeFeedContent() {
         }
       }
     },
-    [sort, member, appliedQuery]
+    [sort, member, appliedQuery, stats]
   );
 
   useEffect(() => {
@@ -148,24 +186,40 @@ function HomeFeedContent() {
     syncUrl(sort, member, queryInput);
   };
 
-  const handleVoteSuccess = (
-    videoId: number,
-    update: {
-      score: number;
-      bomCount: number;
-      medioCount: number;
-      ruimCount: number;
-      totalVotes: number;
-      userVote: VoteType;
-    }
-  ) => {
+  const handleVoteSuccess = (videoId: number, update: VoteUpdate) => {
     setVideos((prev) =>
-      prev.map((v) => (v.id === videoId ? { ...v, ...update } : v))
+      prev.map((v) =>
+        v.id === videoId
+          ? {
+              ...v,
+              score: update.score,
+              bomCount: update.bomCount,
+              medioCount: update.medioCount,
+              ruimCount: update.ruimCount,
+              totalVotes: update.totalVotes,
+              userVote: update.userVote,
+            }
+          : v
+      )
     );
     setSelectedVideo((prev) =>
-      prev && prev.id === videoId ? { ...prev, ...update } : prev
+      prev && prev.id === videoId
+        ? {
+            ...prev,
+            score: update.score,
+            bomCount: update.bomCount,
+            medioCount: update.medioCount,
+            ruimCount: update.ruimCount,
+            totalVotes: update.totalVotes,
+            userVote: update.userVote,
+          }
+        : prev
     );
-    setStats((prev) => ({ ...prev, totalVotes: prev.totalVotes + 1 }));
+    setStats((prev) => ({
+      ...prev,
+      totalVotes: Math.max(0, prev.totalVotes + (update.deltaTotalVotes ?? 0)),
+    }));
+    patchVideoVoteInCache(videoId, update);
   };
 
   return (
@@ -271,7 +325,7 @@ function HomeFeedContent() {
               </button>
             </form>
 
-            {/* Sort Select */}
+            {/* Sort Select + Refresh */}
             <div className="flex items-center gap-2 shrink-0">
               <ArrowDownUp className="w-4 h-4 text-[#0D0D0D]" />
               <label htmlFor="sort-select" className="text-xs font-bold uppercase">
@@ -288,6 +342,15 @@ function HomeFeedContent() {
                 <option value="most_points">Com mais pontos</option>
                 <option value="least_points">Com menos pontos</option>
               </select>
+              <button
+                type="button"
+                onClick={() => fetchPage(1, false, true)}
+                disabled={loading}
+                title="Atualizar lista do banco"
+                className="btn-brutal bg-white p-2 rounded-lg text-[#0D0D0D] disabled:opacity-50"
+              >
+                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              </button>
             </div>
           </div>
 

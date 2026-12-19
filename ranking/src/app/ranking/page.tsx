@@ -2,9 +2,17 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Award, ChevronLeft, ChevronRight, Crown, Play, Trophy, User } from 'lucide-react';
-import { DESOLA_MEMBERS, VoteType } from '@/lib/constants';
-import { VideoItem } from '@/types/video';
+import { Award, ChevronLeft, ChevronRight, Crown, Play, RefreshCw, Trophy, User } from 'lucide-react';
+import { DESOLA_MEMBERS } from '@/lib/constants';
+import {
+  buildRankingCacheKey,
+  getCachedMemberStats,
+  getCachedRanking,
+  patchVideoVoteInCache,
+  setCachedMemberStats,
+  setCachedRanking,
+} from '@/lib/client-cache';
+import { VideoItem, VoteUpdate } from '@/types/video';
 import { MemberBadge } from '@/components/MemberBadge';
 import { VideoModal } from '@/components/VideoModal';
 
@@ -66,27 +74,56 @@ function RankingContent() {
   const [loading, setLoading] = useState(true);
   const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
 
-  const loadRanking = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set('page', String(page));
-      params.set('limit', String(RANKING_PAGE_SIZE));
-      if (memberFilter !== 'all') params.set('member', memberFilter);
+  const loadRanking = useCallback(
+    async (forceRefresh = false) => {
+      const cacheKey = buildRankingCacheKey(memberFilter, page);
+      const cachedRank = !forceRefresh ? getCachedRanking(cacheKey) : null;
+      const cachedStats = !forceRefresh ? getCachedMemberStats() : null;
 
-      const res = await fetch(`/api/ranking?${params.toString()}`, {
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setVideos(data.videos || []);
-        if (data.pagination) setPagination(data.pagination);
-        if (data.memberStats) setMemberStats(data.memberStats);
+      if (cachedRank && cachedStats) {
+        setVideos(cachedRank.videos);
+        setPagination(cachedRank.pagination);
+        setMemberStats(cachedStats);
+        setLoading(false);
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [memberFilter, page]);
+
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        params.set('page', String(page));
+        params.set('limit', String(RANKING_PAGE_SIZE));
+        if (memberFilter !== 'all') params.set('member', memberFilter);
+        if (cachedStats && !forceRefresh) params.set('includeMemberStats', '0');
+
+        const res = await fetch(`/api/ranking?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const nextVideos = data.videos || [];
+          const nextPagination = data.pagination || pagination;
+          setVideos(nextVideos);
+          if (data.pagination) setPagination(data.pagination);
+          setCachedRanking(cacheKey, {
+            videos: nextVideos,
+            pagination: nextPagination,
+          });
+
+          if (data.memberStats) {
+            setMemberStats(data.memberStats);
+            setCachedMemberStats(data.memberStats);
+          } else if (cachedStats) {
+            setMemberStats(cachedStats);
+          }
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [memberFilter, page]
+  );
 
   useEffect(() => {
     loadRanking();
@@ -115,23 +152,36 @@ function RankingContent() {
     syncUrl(memberFilter, nextPage);
   };
 
-  const handleVoteSuccess = (
-    videoId: number,
-    update: {
-      score: number;
-      bomCount: number;
-      medioCount: number;
-      ruimCount: number;
-      totalVotes: number;
-      userVote: VoteType;
-    }
-  ) => {
+  const handleVoteSuccess = (videoId: number, update: VoteUpdate) => {
     setVideos((prev) =>
-      prev.map((v) => (v.id === videoId ? { ...v, ...update } : v))
+      prev.map((v) =>
+        v.id === videoId
+          ? {
+              ...v,
+              score: update.score,
+              bomCount: update.bomCount,
+              medioCount: update.medioCount,
+              ruimCount: update.ruimCount,
+              totalVotes: update.totalVotes,
+              userVote: update.userVote,
+            }
+          : v
+      )
     );
     setSelectedVideo((prev) =>
-      prev && prev.id === videoId ? { ...prev, ...update } : prev
+      prev && prev.id === videoId
+        ? {
+            ...prev,
+            score: update.score,
+            bomCount: update.bomCount,
+            medioCount: update.medioCount,
+            ruimCount: update.ruimCount,
+            totalVotes: update.totalVotes,
+            userVote: update.userVote,
+          }
+        : prev
     );
+    patchVideoVoteInCache(videoId, update);
   };
 
   const isFirstPage = page === 1;
@@ -175,7 +225,7 @@ function RankingContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => handleMemberChange('all')}
@@ -197,6 +247,15 @@ function RankingContent() {
               {m}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => loadRanking(true)}
+            disabled={loading}
+            title="Atualizar ranking do banco"
+            className="btn-brutal bg-white p-1.5 rounded-md text-[#0D0D0D] disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
       </div>
 

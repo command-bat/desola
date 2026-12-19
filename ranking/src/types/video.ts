@@ -1,5 +1,15 @@
 import type { DesolaMember, VoteType } from '@/lib/constants';
 
+export interface VoteUpdate {
+  score: number;
+  bomCount: number;
+  medioCount: number;
+  ruimCount: number;
+  totalVotes: number;
+  userVote: VoteType | null;
+  deltaTotalVotes?: number;
+}
+
 export interface VideoItem {
   id: number;
   title: string;

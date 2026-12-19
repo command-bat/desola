@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LogIn, UserPlus } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import { invalidateVideosCache } from '@/lib/client-cache';
 
 function LoginFormContent() {
   const router = useRouter();
@@ -49,6 +50,7 @@ function LoginFormContent() {
       }
 
       setUser(data.user);
+      invalidateVideosCache();
       router.push(nextPath);
       router.refresh();
     } catch {

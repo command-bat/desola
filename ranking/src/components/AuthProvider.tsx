@@ -1,6 +1,12 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  clearCachedAuth,
+  getCachedAuth,
+  invalidateVideosCache,
+  setCachedAuth,
+} from '@/lib/client-cache';
 
 export interface ClientUser {
   id: number;
@@ -12,40 +18,58 @@ export interface ClientUser {
 interface AuthContextValue {
   user: ClientUser | null;
   loading: boolean;
-  refreshUser: () => Promise<void>;
-  setUser: React.Dispatch<React.SetStateAction<ClientUser | null>>;
+  refreshUser: (force?: boolean) => Promise<void>;
+  setUser: (next: ClientUser | null) => void;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<ClientUser | null>(null);
+  const [user, setUserState] = useState<ClientUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refreshUser = useCallback(async () => {
+  const setUser = useCallback((next: ClientUser | null) => {
+    setUserState(next);
+    setCachedAuth(next);
+  }, []);
+
+  const refreshUser = useCallback(async (force = false) => {
+    if (!force) {
+      const cached = getCachedAuth();
+      if (cached) {
+        setUserState(cached.user);
+        setLoading(false);
+        return;
+      }
+    }
+
     try {
       const res = await fetch('/api/auth/me', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
-        setUser(data.user ?? null);
+        const nextUser: ClientUser | null = data.user ?? null;
+        setUserState(nextUser);
+        setCachedAuth(nextUser);
       } else {
-        setUser(null);
+        setUserState(null);
       }
     } catch {
-      setUser(null);
+      setUserState(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshUser();
+    refreshUser(false);
   }, [refreshUser]);
 
   const logout = useCallback(async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
-    setUser(null);
+    setUserState(null);
+    clearCachedAuth();
+    invalidateVideosCache();
   }, []);
 
   return (

@@ -7,6 +7,7 @@ import { upload } from '@vercel/blob/client';
 import { Check, Film, Lock, Scissors, Upload, Users } from 'lucide-react';
 import { DESOLA_MEMBERS, DesolaMember, MEMBER_STYLES } from '@/lib/constants';
 import { sanitizeUploadPathname } from '@/lib/blob';
+import { invalidateVideosCache } from '@/lib/client-cache';
 import { useAuth } from '@/components/AuthProvider';
 
 export default function UploadPage() {
@@ -133,6 +134,7 @@ export default function UploadPage() {
         return;
       }
 
+      invalidateVideosCache();
       router.push('/');
       router.refresh();
     } catch (err) {

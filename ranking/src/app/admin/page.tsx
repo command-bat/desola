@@ -16,6 +16,7 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { AdminEditModal, AdminVideoRow } from '@/components/AdminEditModal';
 import { MemberBadge } from '@/components/MemberBadge';
+import { invalidateVideosCache } from '@/lib/client-cache';
 
 interface AdminUserRow {
   id: number;
@@ -97,6 +98,7 @@ export default function AdminPage() {
       return;
     }
     showMsg('ok', 'Vídeo removido com sucesso.');
+    invalidateVideosCache();
     loadAll();
   };
 
@@ -511,6 +513,7 @@ export default function AdminPage() {
         onClose={() => setEditingVideo(null)}
         onSaved={() => {
           showMsg('ok', 'Informações do vídeo atualizadas.');
+          invalidateVideosCache();
           loadAll();
         }}
       />
