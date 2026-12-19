@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { upload } from '@vercel/blob/client';
 import { Check, Film, Lock, Scissors, Upload, Users } from 'lucide-react';
 import { DESOLA_MEMBERS, DesolaMember, MEMBER_STYLES } from '@/lib/constants';
+import { sanitizeUploadPathname } from '@/lib/blob';
 import { useAuth } from '@/components/AuthProvider';
 
 export default function UploadPage() {
@@ -71,8 +72,11 @@ export default function UploadPage() {
 
       if (checkData.configured) {
         try {
-          const blob = await upload(videoFile.name, videoFile, {
-            access: 'public',
+          const blobAccess = checkData.access === 'public' ? 'public' : 'private';
+          const safePathname = sanitizeUploadPathname(videoFile.name);
+
+          const blob = await upload(safePathname, videoFile, {
+            access: blobAccess,
             handleUploadUrl: '/api/blob/upload',
             multipart: videoFile.size > 5 * 1024 * 1024,
             onUploadProgress: (evt) => {
@@ -96,7 +100,7 @@ export default function UploadPage() {
           const rawMsg = blobErr instanceof Error ? blobErr.message : '';
           if (rawMsg.toLowerCase().includes('client token')) {
             setError(
-              'Falha ao obter o token de upload do Vercel Blob. Verifique na Vercel se o Blob Store foi criado com acesso Public, se a variável BLOB_READ_WRITE_TOKEN está ativa no ambiente de Produção e se um redeploy foi feito após conectar o Blob.'
+              'Falha ao obter o token de upload do Vercel Blob. Verifique na Vercel se BLOB_READ_WRITE_TOKEN está ativo no ambiente de Produção, se BLOB_ACCESS corresponde ao tipo do Store (private/public) e se um redeploy foi feito.'
             );
             return;
           }
@@ -104,7 +108,7 @@ export default function UploadPage() {
         }
       } else if (checkData.isVercel) {
         setError(
-          'Armazenamento Vercel Blob não configurado. Conecte um Blob Store (Public) ao projeto na Vercel e faça um redeploy.'
+          'Armazenamento Vercel Blob não configurado. Conecte um Blob Store ao projeto na Vercel e faça um redeploy.'
         );
         return;
       } else {

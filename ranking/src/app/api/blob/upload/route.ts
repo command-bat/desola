@@ -2,6 +2,7 @@ import path from 'node:path';
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
+import { getBlobAccess } from '@/lib/blob';
 import { ALLOWED_VIDEO_EXTENSIONS } from '@/lib/constants';
 import { getClientIp, isIpBanned } from '@/lib/request';
 
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({
       configured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
       isVercel: Boolean(process.env.VERCEL),
+      access: getBlobAccess(),
       maxVideoMb,
     });
   } catch (err) {
@@ -100,9 +102,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           maximumSizeInBytes: maxVideoMb * 1024 * 1024,
           addRandomSuffix: true,
         };
-      },
-      onUploadCompleted: async () => {
-        // O registro do vídeo no banco é concluído na sequência via POST /api/videos
       },
     });
 

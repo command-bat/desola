@@ -1,4 +1,5 @@
 import type { SqlClient } from './db';
+import { toPlayableMediaUrl } from './blob';
 import { DESOLA_MEMBERS, DesolaMember, VoteType } from './constants';
 
 export interface VideoDTO {
@@ -138,8 +139,8 @@ export async function hydrateVideos(
     id: Number(r.id),
     title: r.title,
     description: r.description,
-    videoUrl: r.video_url,
-    thumbnailUrl: r.thumbnail_url ?? null,
+    videoUrl: toPlayableMediaUrl(r.video_url) || r.video_url,
+    thumbnailUrl: toPlayableMediaUrl(r.thumbnail_url ?? null),
     members: membersMap.get(r.id) || [],
     uploader: {
       id: Number(r.uploader_id),

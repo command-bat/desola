@@ -5,6 +5,7 @@ import { put } from '@vercel/blob';
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { getBlobAccess, toPlayableMediaUrl } from '@/lib/blob';
 import { getClientIp, getVoterTokenFromRequest, isIpBanned } from '@/lib/request';
 import { hydrateVideos, RawVideoRow } from '@/lib/videos';
 import {
@@ -231,8 +232,9 @@ export async function POST(req: NextRequest) {
       fileSize = videoFile.size;
 
       if (process.env.BLOB_READ_WRITE_TOKEN) {
+        const blobAccess = getBlobAccess();
         const blob = await put(`videos/${randomUUID()}${originalExt}`, videoFile, {
-          access: 'public',
+          access: blobAccess,
           contentType: mimeType,
         });
         videoUrl = blob.url;
@@ -242,7 +244,7 @@ export async function POST(req: NextRequest) {
           const thumbExt = path.extname(thumbFile.name).toLowerCase() || '.jpg';
           if ((ALLOWED_THUMB_EXTENSIONS as readonly string[]).includes(thumbExt)) {
             const thumbBlob = await put(`thumbs/${randomUUID()}${thumbExt}`, thumbFile, {
-              access: 'public',
+              access: blobAccess,
               contentType: thumbFile.type || 'image/jpeg',
             });
             thumbnailUrl = thumbBlob.url;
@@ -322,8 +324,8 @@ export async function POST(req: NextRequest) {
           id: newVideoId,
           title: titleCheck.value,
           description: descCheck.value,
-          videoUrl,
-          thumbnailUrl,
+          videoUrl: toPlayableMediaUrl(videoUrl) || videoUrl,
+          thumbnailUrl: toPlayableMediaUrl(thumbnailUrl),
           members: membersCheck.value,
           uploader: { id: user.id, username: user.username },
           score: 0,
