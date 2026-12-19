@@ -1,52 +1,107 @@
+import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { hashPassword } from './password';
+import { hashPassword, verifyPassword } from './password';
 import { VOTE_POINTS } from './constants';
 
+export function ensureAdminFromEnv(db: DatabaseSync): void {
+  const adminUsername = process.env.ADMIN_USERNAME?.trim();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+
+  if (!adminUsername || !adminPassword) {
+    console.warn('ADMIN_USERNAME ou ADMIN_PASSWORD não definidos no .env');
+    return;
+  }
+
+  const existingAdmin = db
+    .prepare(`SELECT id, username, password_hash FROM users WHERE role = 'ADMIN' ORDER BY id ASC LIMIT 1`)
+    .get() as { id: number; username: string; password_hash: string } | undefined;
+
+  if (!existingAdmin) {
+    db.prepare(`
+      INSERT INTO users (username, password_hash, role, last_ip, created_at)
+      VALUES (?, ?, 'ADMIN', '127.0.0.1', ?)
+    `).run(adminUsername, hashPassword(adminPassword), new Date().toISOString());
+    return;
+  }
+
+  const usernameChanged = existingAdmin.username !== adminUsername;
+  const passwordChanged = !verifyPassword(adminPassword, existingAdmin.password_hash);
+
+  if (usernameChanged || passwordChanged) {
+    db.prepare(`
+      UPDATE users SET username = ?, password_hash = ? WHERE id = ?
+    `).run(
+      adminUsername,
+      passwordChanged ? hashPassword(adminPassword) : existingAdmin.password_hash,
+      existingAdmin.id
+    );
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(existingAdmin.id);
+  }
+
+  if (process.env.SEED_DEMO_DATA === 'true' && process.env.DEMO_USER_PASSWORD) {
+    const demoPass = process.env.DEMO_USER_PASSWORD;
+    const demoUsers = db
+      .prepare(`SELECT id, password_hash FROM users WHERE username IN ('desoler_raiz', 'arquibancada_fc')`)
+      .all() as Array<{ id: number; password_hash: string }>;
+
+    for (const u of demoUsers) {
+      if (!verifyPassword(demoPass, u.password_hash)) {
+        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+          hashPassword(demoPass),
+          u.id
+        );
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+      }
+    }
+  }
+}
+
 export function seedIfEmpty(db: DatabaseSync): void {
-  const countRow = db.prepare('SELECT COUNT(*) as total FROM users').get() as { total: number };
+  if (process.env.SEED_DEMO_DATA !== 'true') {
+    return;
+  }
+
+  const countRow = db.prepare('SELECT COUNT(*) as total FROM videos').get() as { total: number };
   if (countRow && countRow.total > 0) {
     return;
   }
 
-  const adminUsername = process.env.ADMIN_USERNAME || 'admin';
-  const adminPassword = process.env.ADMIN_PASSWORD || 'desola123';
-
+  const demoPassword = process.env.DEMO_USER_PASSWORD || randomBytes(16).toString('hex');
   const now = Date.now();
   const hour = 3600 * 1000;
 
   db.exec('BEGIN');
   try {
-    const insertUser = db.prepare(`
-      INSERT INTO users (username, password_hash, role, last_ip, created_at)
-      VALUES (?, ?, ?, ?, ?)
-    `);
+    const getOrCreateDemoUser = (username: string, lastIp: string, createdAt: string): number => {
+      const existing = db
+        .prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)')
+        .get(username) as { id: number } | undefined;
+      if (existing) return existing.id;
 
-    const adminRes = insertUser.run(
-      adminUsername,
-      hashPassword(adminPassword),
-      'ADMIN',
-      '127.0.0.1',
-      new Date(now - 72 * hour).toISOString()
-    );
-    const adminId = Number(adminRes.lastInsertRowid);
+      const res = db
+        .prepare(
+          `INSERT INTO users (username, password_hash, role, last_ip, created_at)
+           VALUES (?, ?, 'USER', ?, ?)`
+        )
+        .run(username, hashPassword(demoPassword), lastIp, createdAt);
+      return Number(res.lastInsertRowid);
+    };
 
-    const desolerRes = insertUser.run(
+    const desolerId = getOrCreateDemoUser(
       'desoler_raiz',
-      hashPassword('123456'),
-      'USER',
       '192.168.1.42',
       new Date(now - 48 * hour).toISOString()
     );
-    const desolerId = Number(desolerRes.lastInsertRowid);
-
-    const arquibancadaRes = insertUser.run(
+    const arquibancadaId = getOrCreateDemoUser(
       'arquibancada_fc',
-      hashPassword('123456'),
-      'USER',
       '10.0.0.15',
       new Date(now - 24 * hour).toISOString()
     );
-    const arquibancadaId = Number(arquibancadaRes.lastInsertRowid);
+
+    const adminRow = db
+      .prepare(`SELECT id FROM users WHERE role = 'ADMIN' ORDER BY id ASC LIMIT 1`)
+      .get() as { id: number } | undefined;
+    const adminId = adminRow?.id ?? desolerId;
 
     const insertVideo = db.prepare(`
       INSERT INTO videos (

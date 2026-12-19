@@ -152,12 +152,6 @@ function LoginFormContent() {
               ? 'Entrar'
               : 'Criar Conta'}
           </button>
-
-          <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D]/20 rounded-lg p-3 text-[11px] text-neutral-600 space-y-1">
-            <p className="font-bold text-[#0D0D0D]">Contas de demonstração:</p>
-            <p>Admin: <code className="bg-neutral-200 px-1 rounded">admin</code> / <code className="bg-neutral-200 px-1 rounded">desola123</code></p>
-            <p>Usuário: <code className="bg-neutral-200 px-1 rounded">desoler_raiz</code> / <code className="bg-neutral-200 px-1 rounded">123456</code></p>
-          </div>
         </form>
       </div>
     </div>

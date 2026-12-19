@@ -171,9 +171,11 @@ export async function POST(req: NextRequest) {
     if (!(videoFile instanceof File) || videoFile.size === 0) {
       return NextResponse.json({ error: 'Selecione um arquivo de vídeo.' }, { status: 400 });
     }
-    if (videoFile.size > MAX_VIDEO_SIZE_BYTES) {
+    const maxVideoMb = Number(process.env.MAX_VIDEO_SIZE_MB) || 150;
+    const maxVideoBytes = maxVideoMb * 1024 * 1024;
+    if (videoFile.size > maxVideoBytes) {
       return NextResponse.json(
-        { error: 'O vídeo excede o limite máximo de 150 MB.' },
+        { error: `O vídeo excede o limite máximo de ${maxVideoMb} MB.` },
         { status: 400 }
       );
     }

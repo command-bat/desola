@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { seedIfEmpty } from './seed';
+import { ensureAdminFromEnv, seedIfEmpty } from './seed';
 
-export const DATA_DIR = path.join(process.cwd(), 'data');
-export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
-export const DB_PATH = path.join(DATA_DIR, 'desola.db');
+export const DATA_DIR = path.resolve(process.cwd(), process.env.DATA_DIR || './data');
+export const UPLOADS_DIR = path.resolve(process.cwd(), process.env.UPLOADS_DIR || path.join(DATA_DIR, 'uploads'));
+export const DB_PATH = path.resolve(process.cwd(), process.env.DATABASE_PATH || path.join(DATA_DIR, 'desola.db'));
 
 declare global {
   // eslint-disable-next-line no-var
@@ -96,9 +96,11 @@ export function getDb(): DatabaseSync {
 
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
   const db = new DatabaseSync(DB_PATH);
   initSchema(db);
+  ensureAdminFromEnv(db);
   seedIfEmpty(db);
 
   globalThis.__desolaDb = db;

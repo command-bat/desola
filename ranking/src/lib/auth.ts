@@ -4,7 +4,8 @@ import type { NextResponse } from 'next/server';
 import { getDb } from './db';
 
 export const SESSION_COOKIE_NAME = 'desola_session';
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_DAYS = Number(process.env.SESSION_TTL_DAYS) || 7;
+const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
 
 export interface AuthUser {
   id: number;
