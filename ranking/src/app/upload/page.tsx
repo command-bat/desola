@@ -62,34 +62,53 @@ export default function UploadPage() {
     try {
       let res: Response;
 
-      try {
-        const blob = await upload(videoFile.name, videoFile, {
-          access: 'public',
-          handleUploadUrl: '/api/blob/upload',
-          onUploadProgress: (evt) => {
-            setUploadProgress(Math.round(evt.percentage));
-          },
-        });
+      const checkRes = await fetch('/api/blob/upload', { cache: 'no-store' });
+      const checkData = await checkRes.json().catch(() => ({}));
+      if (!checkRes.ok) {
+        setError(checkData.error || 'Sem permissão para enviar clipes.');
+        return;
+      }
 
-        res = await fetch('/api/videos', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: title.trim(),
-            description: description.trim() || null,
-            members: selectedMembers,
-            videoUrl: blob.url,
-            mimeType: videoFile.type || 'video/mp4',
-            fileSize: videoFile.size,
-          }),
-        });
-      } catch (blobErr) {
-        const msg = blobErr instanceof Error ? blobErr.message : '';
-        if (!msg.includes('BLOB_NOT_CONFIGURED')) {
+      if (checkData.configured) {
+        try {
+          const blob = await upload(videoFile.name, videoFile, {
+            access: 'public',
+            handleUploadUrl: '/api/blob/upload',
+            multipart: videoFile.size > 5 * 1024 * 1024,
+            onUploadProgress: (evt) => {
+              setUploadProgress(Math.round(evt.percentage));
+            },
+          });
+
+          res = await fetch('/api/videos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: title.trim(),
+              description: description.trim() || null,
+              members: selectedMembers,
+              videoUrl: blob.url,
+              mimeType: videoFile.type || 'video/mp4',
+              fileSize: videoFile.size,
+            }),
+          });
+        } catch (blobErr) {
+          const rawMsg = blobErr instanceof Error ? blobErr.message : '';
+          if (rawMsg.toLowerCase().includes('client token')) {
+            setError(
+              'Falha ao obter o token de upload do Vercel Blob. Verifique na Vercel se o Blob Store foi criado com acesso Public, se a variável BLOB_READ_WRITE_TOKEN está ativa no ambiente de Produção e se um redeploy foi feito após conectar o Blob.'
+            );
+            return;
+          }
           throw blobErr;
         }
-
-        // Fallback para armazenamento local quando sem BLOB_READ_WRITE_TOKEN
+      } else if (checkData.isVercel) {
+        setError(
+          'Armazenamento Vercel Blob não configurado. Conecte um Blob Store (Public) ao projeto na Vercel e faça um redeploy.'
+        );
+        return;
+      } else {
+        // Fallback para armazenamento local quando sem BLOB_READ_WRITE_TOKEN em dev
         const formData = new FormData();
         formData.append('video', videoFile);
         formData.append('title', title.trim());
@@ -165,13 +184,13 @@ export default function UploadPage() {
       <div className="card-brutal bg-white rounded-xl overflow-hidden">
         <div className="bg-halftone-yellow border-b-[3px] border-[#0D0D0D] p-6">
           <div className="inline-flex items-center gap-1.5 bg-[#0D0D0D] text-[#FFD600] px-2.5 py-0.5 rounded font-display text-xs uppercase mb-2">
-            <Scissors className="w-3.5 h-3.5" /> Novo Corte
+            <Scissors className="w-3.5 h-3.5" /> Novo Clipe
           </div>
           <h1 className="font-anton text-3xl uppercase text-[#0D0D0D]">
-            Enviar Vídeo para o De Sola
+            Enviar Clipe / Momento do De Sola
           </h1>
           <p className="text-sm font-medium text-[#0D0D0D]/80 mt-1">
-            Enviando como <strong>@{user.username}</strong> &bull; Aparecerá imediatamente na tela inicial.
+            Enviando como <strong>@{user.username}</strong> &bull; Aparecerá na tela inicial para a comunidade votar.
           </p>
         </div>
 

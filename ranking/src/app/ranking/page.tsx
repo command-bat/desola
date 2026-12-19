@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Award, Crown, Play, Trophy, User } from 'lucide-react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Award, ChevronLeft, ChevronRight, Crown, Play, Trophy, User } from 'lucide-react';
 import { DESOLA_MEMBERS, VoteType } from '@/lib/constants';
 import { VideoItem } from '@/types/video';
 import { MemberBadge } from '@/components/MemberBadge';
@@ -13,9 +14,54 @@ interface MemberStat {
   totalScore: number;
 }
 
-export default function RankingPage() {
-  const [memberFilter, setMemberFilter] = useState<string>('all');
+interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPrevPage: boolean;
+}
+
+const RANKING_PAGE_SIZE = 12;
+
+function getPageNumbers(current: number, total: number): Array<number | 'ellipsis'> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: Array<number | 'ellipsis'> = [1];
+  if (current > 3) pages.push('ellipsis');
+
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+  for (let i = start; i <= end; i++) {
+    pages.push(i);
+  }
+
+  if (current < total - 2) pages.push('ellipsis');
+  pages.push(total);
+  return pages;
+}
+
+function RankingContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const initialMember = searchParams.get('member') || 'all';
+  const rawPage = Number.parseInt(searchParams.get('page') || '1', 10);
+  const initialPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+
+  const [memberFilter, setMemberFilter] = useState<string>(initialMember);
+  const [page, setPage] = useState<number>(initialPage);
   const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: initialPage,
+    limit: RANKING_PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
+  });
   const [memberStats, setMemberStats] = useState<MemberStat[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
@@ -23,21 +69,51 @@ export default function RankingPage() {
   const loadRanking = useCallback(async () => {
     setLoading(true);
     try {
-      const qs = memberFilter !== 'all' ? `?member=${encodeURIComponent(memberFilter)}` : '';
-      const res = await fetch(`/api/ranking${qs}`, { cache: 'no-store' });
+      const params = new URLSearchParams();
+      params.set('page', String(page));
+      params.set('limit', String(RANKING_PAGE_SIZE));
+      if (memberFilter !== 'all') params.set('member', memberFilter);
+
+      const res = await fetch(`/api/ranking?${params.toString()}`, {
+        cache: 'no-store',
+      });
       if (res.ok) {
         const data = await res.json();
         setVideos(data.videos || []);
-        setMemberStats(data.memberStats || []);
+        if (data.pagination) setPagination(data.pagination);
+        if (data.memberStats) setMemberStats(data.memberStats);
       }
     } finally {
       setLoading(false);
     }
-  }, [memberFilter]);
+  }, [memberFilter, page]);
 
   useEffect(() => {
     loadRanking();
   }, [loadRanking]);
+
+  const syncUrl = useCallback(
+    (nextMember: string, nextPage: number) => {
+      const params = new URLSearchParams();
+      if (nextMember !== 'all') params.set('member', nextMember);
+      if (nextPage > 1) params.set('page', String(nextPage));
+      const qs = params.toString();
+      router.replace(qs ? `/ranking?${qs}` : '/ranking', { scroll: true });
+    },
+    [router]
+  );
+
+  const handleMemberChange = (nextMember: string) => {
+    setMemberFilter(nextMember);
+    setPage(1);
+    syncUrl(nextMember, 1);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    if (nextPage < 1 || nextPage > pagination.totalPages || nextPage === page) return;
+    setPage(nextPage);
+    syncUrl(memberFilter, nextPage);
+  };
 
   const handleVoteSuccess = (
     videoId: number,
@@ -50,19 +126,17 @@ export default function RankingPage() {
       userVote: VoteType;
     }
   ) => {
-    setVideos((prev) => {
-      const updated = prev.map((v) => (v.id === videoId ? { ...v, ...update } : v));
-      return [...updated]
-        .sort((a, b) => b.score - a.score || b.bomCount - a.bomCount)
-        .map((v, idx) => ({ ...v, rank: idx + 1 }));
-    });
+    setVideos((prev) =>
+      prev.map((v) => (v.id === videoId ? { ...v, ...update } : v))
+    );
     setSelectedVideo((prev) =>
       prev && prev.id === videoId ? { ...prev, ...update } : prev
     );
   };
 
-  const top3 = videos.slice(0, 3);
-  const rest = videos.slice(3);
+  const isFirstPage = page === 1;
+  const top3 = isFirstPage ? videos.slice(0, 3) : [];
+  const listVideos = isFirstPage ? videos.slice(3) : videos;
 
   const podiumColors = [
     {
@@ -82,16 +156,19 @@ export default function RankingPage() {
     },
   ];
 
+  const startItem = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
+  const endItem = Math.min(pagination.page * pagination.limit, pagination.total);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Header */}
       <div className="card-brutal bg-halftone-yellow rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 bg-[#0D0D0D] text-[#FFD600] px-2.5 py-0.5 rounded font-display text-xs uppercase">
-            <Trophy className="w-3.5 h-3.5" /> Hall da Fama De Sola
+            <Trophy className="w-3.5 h-3.5" /> Hall da Fama da Comunidade
           </div>
           <h1 className="font-anton text-3xl sm:text-4xl uppercase text-[#0D0D0D]">
-            Ranking dos Melhores Vídeos
+            Ranking dos Melhores Clipes &amp; Momentos
           </h1>
           <p className="text-sm font-medium text-[#0D0D0D]/80">
             Pontuação em tempo real baseada nos votos da comunidade: Bom (+2), Médio (+1), Ruim (-2).
@@ -101,7 +178,7 @@ export default function RankingPage() {
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
-            onClick={() => setMemberFilter('all')}
+            onClick={() => handleMemberChange('all')}
             className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase border-2 border-[#0D0D0D] ${
               memberFilter === 'all' ? 'bg-[#0D0D0D] text-[#FFD600]' : 'bg-white text-[#0D0D0D]'
             }`}
@@ -112,7 +189,7 @@ export default function RankingPage() {
             <button
               key={m}
               type="button"
-              onClick={() => setMemberFilter(m)}
+              onClick={() => handleMemberChange(m)}
               className={`px-3 py-1.5 rounded-md text-xs font-bold uppercase border-2 border-[#0D0D0D] ${
                 memberFilter === m ? 'bg-[#0D0D0D] text-[#FFD600]' : 'bg-white text-[#0D0D0D]'
               }`}
@@ -129,91 +206,98 @@ export default function RankingPage() {
         </div>
       ) : videos.length === 0 ? (
         <div className="card-brutal bg-white rounded-xl p-10 text-center">
-          <p className="font-display text-lg uppercase">Nenhum vídeo neste filtro ainda.</p>
+          <p className="font-display text-lg uppercase">Nenhum clipe neste filtro ainda.</p>
         </div>
       ) : (
         <>
-          {/* Pódio Top 3 */}
-          <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            {top3.map((video, idx) => {
-              const style = podiumColors[idx] || podiumColors[2];
-              return (
-                <div
-                  key={video.id}
-                  className={`card-brutal bg-white rounded-xl overflow-hidden flex flex-col justify-between ${style.border}`}
-                >
-                  <div>
-                    <div className="bg-[#0D0D0D] text-white px-4 py-2.5 flex items-center justify-between border-b-[3px] border-[#0D0D0D]">
-                      <span
-                        className={`px-2.5 py-0.5 rounded font-anton text-sm border border-[#0D0D0D] ${style.badge}`}
+          {/* Pódio Top 3 (Página 1) */}
+          {top3.length > 0 && (
+            <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+              {top3.map((video, idx) => {
+                const style = podiumColors[idx] || podiumColors[2];
+                return (
+                  <div
+                    key={video.id}
+                    className={`card-brutal bg-white rounded-xl overflow-hidden flex flex-col justify-between ${style.border}`}
+                  >
+                    <div>
+                      <div className="bg-[#0D0D0D] text-white px-4 py-2.5 flex items-center justify-between border-b-[3px] border-[#0D0D0D]">
+                        <span
+                          className={`px-2.5 py-0.5 rounded font-anton text-sm border border-[#0D0D0D] ${style.badge}`}
+                        >
+                          {idx === 0 && <Crown className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />}
+                          {style.label}
+                        </span>
+                        <span className="font-anton text-xl text-[#FFD600]">
+                          {video.score > 0 ? `+${video.score}` : video.score} pts
+                        </span>
+                      </div>
+
+                      <div className="aspect-video bg-black relative">
+                        <video
+                          src={video.videoUrl}
+                          poster={video.thumbnailUrl || undefined}
+                          controls
+                          preload="metadata"
+                          playsInline
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+
+                      <div className="p-4 space-y-2.5">
+                        <div className="flex flex-wrap gap-1.5">
+                          {video.members.map((m) => (
+                            <MemberBadge key={m} member={m} size="sm" />
+                          ))}
+                        </div>
+                        <h2 className="font-display text-base leading-snug">{video.title}</h2>
+                        <div className="text-xs font-bold text-neutral-600 flex items-center gap-1">
+                          <User className="w-3.5 h-3.5" />
+                          Enviado por @{video.uploader.username}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="px-4 pb-4 space-y-2">
+                      <div className="grid grid-cols-3 text-center text-[11px] font-bold bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg py-1.5">
+                        <span className="text-green-700">Bom: {video.bomCount}</span>
+                        <span className="text-amber-700">Médio: {video.medioCount}</span>
+                        <span className="text-red-700">Ruim: {video.ruimCount}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedVideo(video)}
+                        className="btn-brutal w-full bg-[#FFD600] text-[#0D0D0D] py-2 rounded-lg text-xs font-display uppercase inline-flex items-center justify-center gap-1.5"
                       >
-                        {idx === 0 && <Crown className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />}
-                        {style.label}
-                      </span>
-                      <span className="font-anton text-xl text-[#FFD600]">
-                        {video.score > 0 ? `+${video.score}` : video.score} pts
-                      </span>
-                    </div>
-
-                    <div className="aspect-video bg-black relative">
-                      <video
-                        src={video.videoUrl}
-                        poster={video.thumbnailUrl || undefined}
-                        controls
-                        preload="metadata"
-                        playsInline
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-
-                    <div className="p-4 space-y-2.5">
-                      <div className="flex flex-wrap gap-1.5">
-                        {video.members.map((m) => (
-                          <MemberBadge key={m} member={m} size="sm" />
-                        ))}
-                      </div>
-                      <h2 className="font-display text-base leading-snug">{video.title}</h2>
-                      <div className="text-xs font-bold text-neutral-600 flex items-center gap-1">
-                        <User className="w-3.5 h-3.5" />
-                        Enviado por @{video.uploader.username}
-                      </div>
+                        <Play className="w-3.5 h-3.5" />
+                        Assistir &amp; Votar
+                      </button>
                     </div>
                   </div>
+                );
+              })}
+            </section>
+          )}
 
-                  <div className="px-4 pb-4 space-y-2">
-                    <div className="grid grid-cols-3 text-center text-[11px] font-bold bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg py-1.5">
-                      <span className="text-green-700">Bom: {video.bomCount}</span>
-                      <span className="text-amber-700">Médio: {video.medioCount}</span>
-                      <span className="text-red-700">Ruim: {video.ruimCount}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedVideo(video)}
-                      className="btn-brutal w-full bg-[#FFD600] text-[#0D0D0D] py-2 rounded-lg text-xs font-display uppercase inline-flex items-center justify-center gap-1.5"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      Assistir &amp; Votar
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-          {/* Tabela completa #4+ */}
-          {rest.length > 0 && (
+          {/* Lista / Classificação Geral */}
+          {listVideos.length > 0 && (
             <section className="card-brutal bg-white rounded-xl overflow-hidden">
-              <div className="bg-[#0D0D0D] text-white px-5 py-3 border-b-[3px] border-[#0D0D0D]">
-                <h2 className="font-display text-sm uppercase">Classificação Geral</h2>
+              <div className="bg-[#0D0D0D] text-white px-5 py-3 border-b-[3px] border-[#0D0D0D] flex items-center justify-between">
+                <h2 className="font-display text-sm uppercase">
+                  Classificação Geral
+                </h2>
+                <span className="text-xs text-neutral-300">
+                  Mostrando {startItem}–{endItem} de {pagination.total} clipes
+                </span>
               </div>
               <div className="divide-y-2 divide-[#0D0D0D]/15">
-                {rest.map((video) => (
+                {listVideos.map((video) => (
                   <div
                     key={video.id}
                     className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FFFDF2] transition-colors"
                   >
                     <div className="flex items-start sm:items-center gap-4 min-w-0">
-                      <div className="font-anton text-2xl w-10 text-center text-[#0D0D0D] shrink-0">
+                      <div className="font-anton text-2xl w-12 text-center text-[#0D0D0D] shrink-0">
                         #{video.rank}
                       </div>
                       <div className="space-y-1 min-w-0">
@@ -256,6 +340,61 @@ export default function RankingPage() {
               </div>
             </section>
           )}
+
+          {/* Paginação */}
+          {pagination.totalPages > 1 && (
+            <nav
+              aria-label="Paginação do ranking"
+              className="flex flex-col sm:flex-row items-center justify-between gap-3 card-brutal bg-white rounded-xl p-4"
+            >
+              <span className="text-xs font-bold uppercase text-neutral-600">
+                Página {pagination.page} de {pagination.totalPages} ({pagination.total} clipes)
+              </span>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!pagination.hasPrevPage}
+                  onClick={() => handlePageChange(pagination.page - 1)}
+                  className="btn-brutal bg-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                  Anterior
+                </button>
+
+                {getPageNumbers(pagination.page, pagination.totalPages).map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`el-${idx}`} className="px-2 text-xs font-bold text-neutral-500">
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => handlePageChange(item)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-display border-2 border-[#0D0D0D] ${
+                        item === pagination.page
+                          ? 'bg-[#FFD600] text-[#0D0D0D] shadow-[2px_2px_0px_#0D0D0D]'
+                          : 'bg-white text-[#0D0D0D] hover:bg-neutral-100'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  disabled={!pagination.hasNextPage}
+                  onClick={() => handlePageChange(pagination.page + 1)}
+                  className="btn-brutal bg-white px-3 py-1.5 rounded-md text-xs font-bold uppercase inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Próxima
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </nav>
+          )}
         </>
       )}
 
@@ -270,7 +409,7 @@ export default function RankingPage() {
             <button
               key={item.member}
               type="button"
-              onClick={() => setMemberFilter(item.member)}
+              onClick={() => handleMemberChange(item.member)}
               className="btn-brutal bg-[#FFFDF2] hover:bg-[#FFD600] rounded-lg p-3 text-left transition-colors"
             >
               <div className="font-display text-sm uppercase">{item.member}</div>
@@ -278,7 +417,7 @@ export default function RankingPage() {
                 {item.totalScore > 0 ? `+${item.totalScore}` : item.totalScore} pts
               </div>
               <div className="text-[11px] font-bold text-neutral-600">
-                {item.videoCount} {item.videoCount === 1 ? 'vídeo' : 'vídeos'}
+                {item.videoCount} {item.videoCount === 1 ? 'clipe' : 'clipes'}
               </div>
             </button>
           ))}
@@ -291,5 +430,19 @@ export default function RankingPage() {
         onVoteSuccess={handleVoteSuccess}
       />
     </div>
+  );
+}
+
+export default function RankingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-7xl mx-auto px-4 py-12 text-center font-display uppercase">
+          Carregando ranking...
+        </div>
+      }
+    >
+      <RankingContent />
+    </Suspense>
   );
 }

@@ -23,9 +23,9 @@ const anton = Anton({
 });
 
 export const metadata: Metadata = {
-  title: 'Cortes De Sola — Vídeos, Votação & Ranking',
+  title: 'Cortes De Sola — Melhores Clipes & Momentos da Comunidade',
   description:
-    'Faça upload de cortes do De Sola, vote nos melhores momentos de Gil, Certezas, Piero, Walace, Capita, VSR e Octavio e acompanhe o ranking.',
+    'Site da comunidade para enviar clipes e momentos dos vídeos do De Sola (Gil, Certezas, Piero, Walace, Capita, VSR e Octavio) e votar nos melhores.',
 };
 
 export default function RootLayout({

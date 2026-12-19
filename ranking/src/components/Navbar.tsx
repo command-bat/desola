@@ -56,7 +56,7 @@ export function Navbar() {
               </div>
               <p className="text-[10px] sm:text-xs text-neutral-400 flex items-center gap-1 mt-0.5">
                 <Scissors className="w-3 h-3 text-[#FFD600]" />
-                Acervo &amp; Ranking da Massa
+                Melhores Clipes &amp; Momentos
               </p>
             </div>
           </Link>

@@ -39,6 +39,13 @@ export async function GET(req: NextRequest) {
     const memberParam = searchParams.get('member') || 'all';
     const qParam = (searchParams.get('q') || '').trim();
 
+    const rawPage = Number.parseInt(searchParams.get('page') || '1', 10);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+    const rawLimit = Number.parseInt(searchParams.get('limit') || '9', 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 24) : 9;
+    const offset = (page - 1) * limit;
+    const includeStats = page === 1 && searchParams.get('includeStats') !== '0';
+
     const whereClauses: string[] = [];
     const params: Array<string | number> = [];
 
@@ -65,10 +72,15 @@ export async function GET(req: NextRequest) {
     if (sortParam === 'oldest') {
       orderSql = 'ORDER BY v.created_at ASC, v.id ASC';
     } else if (sortParam === 'most_points') {
-      orderSql = 'ORDER BY v.score DESC, v.bom_count DESC, v.created_at DESC';
+      orderSql = 'ORDER BY v.score DESC, v.bom_count DESC, v.created_at DESC, v.id DESC';
     } else if (sortParam === 'least_points') {
-      orderSql = 'ORDER BY v.score ASC, v.ruim_count DESC, v.created_at DESC';
+      orderSql = 'ORDER BY v.score ASC, v.ruim_count DESC, v.created_at DESC, v.id DESC';
     }
+
+    params.push(limit + 1);
+    const limitIdx = params.length;
+    params.push(offset);
+    const offsetIdx = params.length;
 
     const queryText = `
       SELECT
@@ -79,36 +91,55 @@ export async function GET(req: NextRequest) {
       JOIN users u ON u.id = v.uploader_id
       ${whereSql}
       ${orderSql}
+      LIMIT $${limitIdx} OFFSET $${offsetIdx}
     `;
 
-    const rows = (await sql.query(queryText, params)) as RawVideoRow[];
+    const allRows = (await sql.query(queryText, params)) as RawVideoRow[];
+    const hasMore = allRows.length > limit;
+    const pageRows = hasMore ? allRows.slice(0, limit) : allRows;
 
-    const videos = await hydrateVideos(
-      sql,
-      rows,
-      user?.id ?? null,
-      req.cookies.get('desola_voter_id')?.value ?? voterToken,
-      ip
-    );
+    const [videos, statsRowsRaw, topRowsRaw] = await Promise.all([
+      hydrateVideos(
+        sql,
+        pageRows,
+        user?.id ?? null,
+        req.cookies.get('desola_voter_id')?.value ?? voterToken,
+        ip
+      ),
+      includeStats
+        ? sql`
+            SELECT
+              COUNT(*)::int AS total_videos,
+              COALESCE(SUM(bom_count + medio_count + ruim_count), 0)::int AS total_votes
+            FROM videos
+          `
+        : Promise.resolve(null),
+      includeStats
+        ? sql`
+            SELECT title FROM videos ORDER BY score DESC, bom_count DESC, created_at DESC, id DESC LIMIT 1
+          `
+        : Promise.resolve(null),
+    ]);
 
-    const statsRows = (await sql`
-      SELECT
-        COUNT(*)::int AS total_videos,
-        COALESCE(SUM(bom_count + medio_count + ruim_count), 0)::int AS total_votes
-      FROM videos
-    `) as Array<{ total_videos: number; total_votes: number }>;
-
-    const topRows = (await sql`
-      SELECT title FROM videos ORDER BY score DESC, bom_count DESC LIMIT 1
-    `) as Array<{ title: string }>;
+    const statsRows = statsRowsRaw as Array<{ total_videos: number; total_votes: number }> | null;
+    const topRows = topRowsRaw as Array<{ title: string }> | null;
 
     return NextResponse.json({
       videos,
-      stats: {
-        totalVideos: statsRows[0]?.total_videos ?? 0,
-        totalVotes: statsRows[0]?.total_votes ?? 0,
-        topVideoTitle: topRows[0]?.title ?? null,
+      pagination: {
+        page,
+        limit,
+        hasMore,
       },
+      ...(includeStats && statsRows && topRows
+        ? {
+            stats: {
+              totalVideos: statsRows[0]?.total_videos ?? 0,
+              totalVotes: statsRows[0]?.total_votes ?? 0,
+              topVideoTitle: topRows[0]?.title ?? null,
+            },
+          }
+        : {}),
     });
   } catch (err) {
     console.error('GET /api/videos error:', err);

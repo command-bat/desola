@@ -16,12 +16,12 @@ export function Footer() {
               />
               <div>
                 <h3 className="font-display text-lg text-[#FFD600] uppercase">CORTES DE SOLA</h3>
-                <p className="text-xs text-neutral-400">Comunidade &amp; Ranking dos Melhores Clipes</p>
+                <p className="text-xs text-neutral-400">Votação da Comunidade &bull; Melhores Momentos</p>
               </div>
             </div>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Envie seus cortes favoritos da bancada mais resenha da internet, vote nos melhores
-              momentos e acompanhe o ranking oficial da galera.
+              Espaço feito pela comunidade para enviar clipes e momentos marcantes dos vídeos do
+              De Sola, votar nos melhores e acompanhar o ranking da galera.
             </p>
           </div>
 
@@ -50,7 +50,7 @@ export function Footer() {
 
           <div>
             <h4 className="font-display text-xs uppercase tracking-wider text-[#FFD600] mb-3">
-              Links Oficiais De Sola
+              Canais Oficiais do De Sola
             </h4>
             <div className="flex flex-wrap gap-2">
               {OFFICIAL_LINKS.map((link) => (
@@ -70,7 +70,7 @@ export function Footer() {
         </div>
 
         <div className="border-t border-neutral-800 mt-8 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-neutral-500">
-          <span>Cortes De Sola &bull; Projeto da Comunidade</span>
+          <span>Cortes De Sola &bull; Projeto independente da comunidade</span>
           <span>Gil &bull; Certezas &bull; Piero &bull; Walace &bull; Capita &bull; VSR &bull; Octavio</span>
         </div>
       </div>

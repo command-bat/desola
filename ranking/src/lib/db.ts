@@ -92,6 +92,8 @@ async function initSchema(sql: SqlClient): Promise<void> {
 
   await sql`CREATE INDEX IF NOT EXISTS idx_videos_score ON videos(score DESC, created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_videos_created_at ON videos(created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_videos_rank_order ON videos(score DESC, bom_count DESC, created_at DESC, id DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_videos_created_id ON videos(created_at DESC, id DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_video_members_member ON video_members(member_name)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_user ON votes(video_id, user_id)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_votes_video_token ON votes(video_id, voter_token)`;

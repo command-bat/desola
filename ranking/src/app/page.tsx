@@ -1,13 +1,13 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowDownUp,
   Film,
   Flame,
-  Scissors,
+  Loader2,
   Search,
   Trophy,
   Upload,
@@ -18,6 +18,7 @@ import { VideoCard } from '@/components/VideoCard';
 import { VideoModal } from '@/components/VideoModal';
 
 type SortOption = 'newest' | 'oldest' | 'most_points' | 'least_points';
+const PAGE_SIZE = 9;
 
 function HomeFeedContent() {
   const router = useRouter();
@@ -38,33 +39,86 @@ function HomeFeedContent() {
     totalVotes: number;
     topVideoTitle: string | null;
   }>({ totalVideos: 0, totalVotes: 0, topVideoTitle: null });
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedVideo, setSelectedVideo] = useState<VideoItem | null>(null);
 
-  const fetchVideos = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set('sort', sort);
-      if (member !== 'all') params.set('member', member);
-      if (appliedQuery.trim()) params.set('q', appliedQuery.trim());
+  const requestIdRef = useRef(0);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-      const res = await fetch(`/api/videos?${params.toString()}`, {
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setVideos(data.videos || []);
-        if (data.stats) setStats(data.stats);
+  const fetchPage = useCallback(
+    async (targetPage: number, append: boolean) => {
+      const currentRequestId = ++requestIdRef.current;
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [sort, member, appliedQuery]);
+
+      try {
+        const params = new URLSearchParams();
+        params.set('sort', sort);
+        params.set('page', String(targetPage));
+        params.set('limit', String(PAGE_SIZE));
+        if (append) params.set('includeStats', '0');
+        if (member !== 'all') params.set('member', member);
+        if (appliedQuery.trim()) params.set('q', appliedQuery.trim());
+
+        const res = await fetch(`/api/videos?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (currentRequestId !== requestIdRef.current) return;
+
+        const incoming: VideoItem[] = data.videos || [];
+        if (append) {
+          setVideos((prev) => {
+            const seen = new Set(prev.map((v) => v.id));
+            const uniqueNew = incoming.filter((v) => !seen.has(v.id));
+            return [...prev, ...uniqueNew];
+          });
+        } else {
+          setVideos(incoming);
+        }
+
+        setPage(targetPage);
+        setHasMore(Boolean(data.pagination?.hasMore));
+        if (data.stats) setStats(data.stats);
+      } finally {
+        if (currentRequestId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [sort, member, appliedQuery]
+  );
 
   useEffect(() => {
-    fetchVideos();
-  }, [fetchVideos]);
+    setHasMore(true);
+    fetchPage(1, false);
+  }, [fetchPage]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || loading || loadingMore || !hasMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loading && !loadingMore && hasMore) {
+          fetchPage(page + 1, true);
+        }
+      },
+      { rootMargin: '300px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fetchPage, page, hasMore, loading, loadingMore]);
 
   const syncUrl = useCallback(
     (nextSort: SortOption, nextMember: string, nextQ: string) => {
@@ -116,7 +170,7 @@ function HomeFeedContent() {
 
   return (
     <div className="space-y-8 pb-10">
-      {/* Hero Section inspirado nas referências De Sola */}
+      {/* Hero Section */}
       <section className="relative bg-halftone-yellow border-b-4 border-[#0D0D0D] overflow-hidden">
         <div
           className="absolute inset-0 opacity-20 bg-cover bg-center pointer-events-none"
@@ -125,17 +179,13 @@ function HomeFeedContent() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-8 space-y-4">
-              <div className="inline-flex items-center gap-2 bg-[#0D0D0D] text-[#FFD600] px-3 py-1 rounded font-display text-xs uppercase tracking-wider -rotate-1 border-2 border-[#0D0D0D]">
-                <Scissors className="w-3.5 h-3.5" />
-                Comunidade Oficial de Clipes
-              </div>
               <h1 className="font-anton text-4xl sm:text-5xl lg:text-6xl uppercase tracking-tight text-[#0D0D0D] leading-none">
                 CORTES <span className="bg-white px-2 border-[3px] border-[#0D0D0D] inline-block shadow-[4px_4px_0px_#0D0D0D]">DE SOLA</span>
               </h1>
-              <p className="text-sm sm:text-base font-medium text-[#0D0D0D] max-w-2xl bg-white/85 backdrop-blur-sm border-2 border-[#0D0D0D] p-3 rounded-lg">
-                Envie os melhores cortes do canal, vote em <strong>Bom (+2)</strong>,{' '}
-                <strong>Médio (+1)</strong> ou <strong>Ruim (-2)</strong> e
-                decida quem manda no ranking da resenha.
+              <p className="text-sm sm:text-base font-medium text-[#0D0D0D] max-w-2xl bg-white/90 backdrop-blur-sm border-2 border-[#0D0D0D] p-3.5 rounded-lg">
+                Envie seu clipe ou momento favorito dos vídeos do De Sola e vote nos melhores:
+                {' '}<strong>Bom (+2)</strong>, <strong>Médio (+1)</strong> ou{' '}
+                <strong>Ruim (-2)</strong>. A comunidade decide o ranking!
               </p>
 
               <div className="flex flex-wrap gap-3 pt-1">
@@ -144,7 +194,7 @@ function HomeFeedContent() {
                   className="btn-brutal bg-[#0D0D0D] text-[#FFD600] px-5 py-2.5 rounded-lg font-display text-sm uppercase inline-flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4" />
-                  Enviar Vídeo
+                  Enviar Clipe
                 </Link>
                 <Link
                   href="/ranking"
@@ -171,7 +221,7 @@ function HomeFeedContent() {
                       {stats.totalVideos}
                     </div>
                     <div className="text-[11px] font-bold uppercase text-neutral-600">
-                      Vídeos no Acervo
+                      Clipes Enviados
                     </div>
                   </div>
                   <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
@@ -179,14 +229,14 @@ function HomeFeedContent() {
                       {stats.totalVotes}
                     </div>
                     <div className="text-[11px] font-bold uppercase text-neutral-600">
-                      Votos Computados
+                      Votos da Comunidade
                     </div>
                   </div>
                 </div>
                 {stats.topVideoTitle && (
                   <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs">
                     <span className="text-[#FFD600] font-display uppercase block text-[10px]">
-                      Líder Atual do Ranking
+                      Clipe #1 do Momento
                     </span>
                     <span className="font-bold line-clamp-1">{stats.topVideoTitle}</span>
                   </div>
@@ -296,10 +346,10 @@ function HomeFeedContent() {
         ) : videos.length === 0 ? (
           <div className="card-brutal bg-white rounded-xl p-10 text-center space-y-4">
             <Film className="w-12 h-12 mx-auto text-neutral-400" />
-            <h2 className="font-display text-xl uppercase">Nenhum vídeo encontrado</h2>
+            <h2 className="font-display text-xl uppercase">Nenhum clipe encontrado</h2>
             <p className="text-sm text-neutral-600 max-w-md mx-auto">
-              Não encontramos cortes com os filtros selecionados. Limpe os filtros ou seja o
-              primeiro a enviar um vídeo!
+              Não encontramos clipes com os filtros selecionados. Limpe os filtros ou seja o
+              primeiro a enviar um momento!
             </p>
             <div className="flex justify-center gap-3">
               {(member !== 'all' || appliedQuery) && (
@@ -320,22 +370,50 @@ function HomeFeedContent() {
                 href="/upload"
                 className="btn-brutal bg-[#FFD600] px-4 py-2 rounded-lg text-xs font-display uppercase"
               >
-                Enviar Vídeo
+                Enviar Clipe
               </Link>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {videos.map((video) => (
-              <VideoCard
-                key={video.id}
-                video={video}
-                onMemberClick={(m: DesolaMember) => handleMemberChange(m)}
-                onExpand={(v) => setSelectedVideo(v)}
-                onVoteSuccess={handleVoteSuccess}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {videos.map((video) => (
+                <VideoCard
+                  key={video.id}
+                  video={video}
+                  onMemberClick={(m: DesolaMember) => handleMemberChange(m)}
+                  onExpand={(v) => setSelectedVideo(v)}
+                  onVoteSuccess={handleVoteSuccess}
+                />
+              ))}
+            </div>
+
+            {/* Sentinel / Infinite Scroll Status */}
+            <div ref={sentinelRef} className="pt-4 flex flex-col items-center justify-center gap-3">
+              {loadingMore && (
+                <div className="inline-flex items-center gap-2 bg-white border-2 border-[#0D0D0D] px-4 py-2 rounded-lg font-display text-xs uppercase shadow-[3px_3px_0px_#0D0D0D]">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Carregando mais clipes...
+                </div>
+              )}
+
+              {!loadingMore && hasMore && (
+                <button
+                  type="button"
+                  onClick={() => fetchPage(page + 1, true)}
+                  className="btn-brutal bg-[#FFD600] text-[#0D0D0D] px-5 py-2.5 rounded-lg font-display text-xs uppercase"
+                >
+                  Carregar mais clipes
+                </button>
+              )}
+
+              {!hasMore && (
+                <p className="text-xs font-bold uppercase text-neutral-500">
+                  Você chegou ao fim! Todos os {videos.length} clipes foram carregados.
+                </p>
+              )}
+            </div>
+          </>
         )}
       </section>
 
