@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Loader2, User, Users, X } from 'lucide-react';
 import { VoteType } from '@/lib/constants';
 
@@ -209,9 +210,17 @@ export function VideoVotersModal({ video, onClose }: VideoVotersModalProps) {
                           </>
                         ) : (
                           <>
-                            <span className="font-bold text-sm text-[#0D0D0D]">
-                              @{vt.username || 'usuario'}
-                            </span>
+                            {vt.username ? (
+                              <Link
+                                href={`/usuario/${encodeURIComponent(vt.username)}`}
+                                onClick={onClose}
+                                className="font-bold text-sm text-[#0D0D0D] hover:underline decoration-2 underline-offset-2"
+                              >
+                                @{vt.username}
+                              </Link>
+                            ) : (
+                              <span className="font-bold text-sm text-[#0D0D0D]">@usuario</span>
+                            )}
                             <span className="text-[10px] font-bold uppercase bg-[#FFD600] text-[#0D0D0D] border border-[#0D0D0D] px-1.5 py-0.5 rounded">
                               Logado
                             </span>

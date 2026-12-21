@@ -86,7 +86,6 @@ export const ALLOWED_THUMB_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as co
 
 export const OFFICIAL_LINKS = [
   { label: 'YouTube Oficial', href: 'https://www.youtube.com/@DeSolaOficial' },
-  { label: 'Vídeos no YouTube', href: 'https://www.youtube.com/@DeSolaOficial/videos' },
   { label: 'Instagram', href: 'https://www.instagram.com/desolaoficial/' },
   { label: 'X (Twitter)', href: 'https://x.com/desolaoficial' },
 ] as const;

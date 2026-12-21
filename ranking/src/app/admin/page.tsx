@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { AdminEditModal, AdminVideoRow } from '@/components/AdminEditModal';
+import { DesolaVideoPlayer } from '@/components/DesolaVideoPlayer';
 import { MemberBadge } from '@/components/MemberBadge';
 import { VideoVotersModal } from '@/components/VideoVotersModal';
 import { invalidateVideosCache } from '@/lib/client-cache';
@@ -375,7 +376,13 @@ export default function AdminPage() {
                               </div>
                               <div className="text-xs text-neutral-600 flex flex-wrap gap-3 pt-0.5">
                                 <span>
-                                  Enviado por <strong>@{v.uploader.username}</strong>
+                                  Enviado por{' '}
+                                  <Link
+                                    href={`/usuario/${encodeURIComponent(v.uploader.username)}`}
+                                    className="font-bold text-[#0D0D0D] hover:underline"
+                                  >
+                                    @{v.uploader.username}
+                                  </Link>
                                   {v.uploader.isBanned && (
                                     <span className="ml-1 text-red-600 font-bold">(BANIDO)</span>
                                   )}
@@ -479,6 +486,7 @@ export default function AdminPage() {
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-[#0D0D0D] text-white text-xs font-display uppercase">
+                <th className="p-3.5">ID</th>
                 <th className="p-3.5">Usuário</th>
                 <th className="p-3.5">Perfil</th>
                 <th className="p-3.5">Vídeos</th>
@@ -490,7 +498,15 @@ export default function AdminPage() {
             <tbody className="divide-y divide-neutral-200">
               {users.map((u) => (
                 <tr key={u.id} className="hover:bg-[#FFFDF2]">
-                  <td className="p-3.5 font-bold">@{u.username}</td>
+                  <td className="p-3.5 font-anton text-sm text-neutral-600">#{u.id}</td>
+                  <td className="p-3.5 font-bold">
+                    <Link
+                      href={`/usuario/${encodeURIComponent(u.username)}`}
+                      className="hover:underline"
+                    >
+                      @{u.username}
+                    </Link>
+                  </td>
                   <td className="p-3.5">
                     <span
                       className={`text-[10px] font-display px-2 py-0.5 rounded border border-[#0D0D0D] ${
@@ -673,16 +689,11 @@ export default function AdminPage() {
                 Fechar
               </button>
             </div>
-            <div className="aspect-video bg-black">
-              <video
-                src={previewVideo.videoUrl}
-                poster={previewVideo.thumbnailUrl || undefined}
-                controls
-                autoPlay
-                playsInline
-                className="w-full h-full object-contain"
-              />
-            </div>
+            <DesolaVideoPlayer
+              src={previewVideo.videoUrl}
+              poster={previewVideo.thumbnailUrl || undefined}
+              autoPlay
+            />
           </div>
         </div>
       )}

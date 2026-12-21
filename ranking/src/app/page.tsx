@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowDownUp,
+  ArrowRight,
   ChevronDown,
   ChevronUp,
   Film,
@@ -29,6 +30,7 @@ import { useRealtimeVotes } from '@/hooks/useRealtimeVotes';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { AdminEditModal, EditableVideo } from '@/components/AdminEditModal';
 import { useCardView } from '@/components/CardViewProvider';
+import { useUploadModal } from '@/components/UploadModalProvider';
 import { VideoCard } from '@/components/VideoCard';
 import { VideoModal } from '@/components/VideoModal';
 import { VideoVotersModal } from '@/components/VideoVotersModal';
@@ -39,6 +41,7 @@ const PAGE_SIZE = 9;
 function HomeFeedContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { openUploadModal } = useUploadModal();
 
   const initialSort = (searchParams.get('sort') as SortOption) || 'newest';
   const initialMember = searchParams.get('member') || 'all';
@@ -157,6 +160,14 @@ function HomeFeedContent() {
   useEffect(() => {
     setHasMore(true);
     fetchPage(1, false);
+  }, [fetchPage]);
+
+  useEffect(() => {
+    const onUploaded = () => {
+      fetchPage(1, false, true);
+    };
+    window.addEventListener('desola:video-uploaded', onUploaded);
+    return () => window.removeEventListener('desola:video-uploaded', onUploaded);
   }, [fetchPage]);
 
   useEffect(() => {
@@ -366,13 +377,14 @@ function HomeFeedContent() {
               </h1>
 
               <div className="flex flex-wrap gap-3 pt-1">
-                <Link
-                  href="/upload"
+                <button
+                  type="button"
+                  onClick={openUploadModal}
                   className="btn-brutal bg-[#0D0D0D] text-[#FFD600] px-5 py-2.5 rounded-lg font-display text-sm uppercase inline-flex items-center gap-2"
                 >
                   <Upload className="w-4 h-4" />
                   Enviar Clipe
-                </Link>
+                </button>
                 <Link
                   href="/ranking"
                   className="btn-brutal bg-white text-[#0D0D0D] px-5 py-2.5 rounded-lg font-display text-sm uppercase inline-flex items-center gap-2"
@@ -383,48 +395,58 @@ function HomeFeedContent() {
               </div>
             </div>
 
-            {/* Stats Card */}
+            {/* Clickable Stats Card -> Ranking */}
             <div className="lg:col-span-4">
-              <div className="card-brutal bg-white rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between border-b-2 border-dashed border-[#0D0D0D]/30 pb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-xs uppercase text-neutral-600">
-                      Placar da Comunidade
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-green-700 bg-green-100 border border-green-600 px-1.5 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-green-600 animate-pulse" />
-                      Ao vivo
-                    </span>
+              <Link
+                href="/ranking"
+                title="Abrir Ranking da Comunidade"
+                className="block group rounded-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0D0D0D]"
+              >
+                <div className="card-brutal bg-white rounded-xl p-4 space-y-3 transition-all duration-150 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:shadow-[7px_7px_0px_#0D0D0D]">
+                  <div className="flex items-center justify-between border-b-2 border-dashed border-[#0D0D0D]/30 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-xs uppercase text-neutral-600">
+                        Placar da Comunidade
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-green-700 bg-green-100 border border-green-600 px-1.5 py-0.5 rounded-full">
+                        <span className="w-1.5 h-1.5 rounded-full bg-green-600 animate-pulse" />
+                        Ao vivo
+                      </span>
+                    </div>
+                    <Flame className="w-4 h-4 text-red-600" />
                   </div>
-                  <Flame className="w-4 h-4 text-red-600" />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
+                      <div className="font-anton text-2xl text-[#0D0D0D]">
+                        {stats.totalVideos}
+                      </div>
+                      <div className="text-[11px] font-bold uppercase text-neutral-600">
+                        Clipes Enviados
+                      </div>
+                    </div>
+                    <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
+                      <div className="font-anton text-2xl text-[#0D0D0D]">
+                        {stats.totalVotes}
+                      </div>
+                      <div className="text-[11px] font-bold uppercase text-neutral-600">
+                        Votos da Comunidade
+                      </div>
+                    </div>
+                  </div>
+                  {stats.topVideoTitle && (
+                    <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs">
+                      <span className="text-[#FFD600] font-display uppercase block text-[10px]">
+                        Clipe #1 do Momento
+                      </span>
+                      <span className="font-bold line-clamp-1">{stats.topVideoTitle}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between pt-1 text-xs font-display uppercase text-[#0D0D0D] group-hover:text-amber-700 transition-colors">
+                    <span>Ver ranking completo</span>
+                    <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
-                    <div className="font-anton text-2xl text-[#0D0D0D]">
-                      {stats.totalVideos}
-                    </div>
-                    <div className="text-[11px] font-bold uppercase text-neutral-600">
-                      Clipes Enviados
-                    </div>
-                  </div>
-                  <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
-                    <div className="font-anton text-2xl text-[#0D0D0D]">
-                      {stats.totalVotes}
-                    </div>
-                    <div className="text-[11px] font-bold uppercase text-neutral-600">
-                      Votos da Comunidade
-                    </div>
-                  </div>
-                </div>
-                {stats.topVideoTitle && (
-                  <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs">
-                    <span className="text-[#FFD600] font-display uppercase block text-[10px]">
-                      Clipe #1 do Momento
-                    </span>
-                    <span className="font-bold line-clamp-1">{stats.topVideoTitle}</span>
-                  </div>
-                )}
-              </div>
+              </Link>
             </div>
           </div>
         </div>
@@ -585,12 +607,13 @@ function HomeFeedContent() {
                   Limpar Filtros
                 </button>
               )}
-              <Link
-                href="/upload"
+              <button
+                type="button"
+                onClick={openUploadModal}
                 className="btn-brutal bg-[#FFD600] px-4 py-2 rounded-lg text-xs font-display uppercase"
               >
                 Enviar Clipe
-              </Link>
+              </button>
             </div>
           </div>
         ) : (

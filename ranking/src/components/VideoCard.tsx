@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Calendar,
   ChevronUp,
+  Crown,
   Edit3,
   Maximize2,
   Scissors,
@@ -21,10 +22,19 @@ import { MemberBadge } from './MemberBadge';
 import { VoteControls } from './VoteControls';
 import { useAuth } from './AuthProvider';
 
+export interface VideoCardRankBadge {
+  rank: number;
+  label: string;
+  badgeClass?: string;
+  ringClass?: string;
+  isTop1?: boolean;
+}
+
 interface VideoCardProps {
   video: VideoItem;
   defaultCompact?: boolean;
   compactVersion?: number;
+  rankBadge?: VideoCardRankBadge;
   onMemberClick?: (member: DesolaMember) => void;
   onExpand?: (video: VideoItem) => void;
   onEdit?: (video: VideoItem) => void;
@@ -37,6 +47,7 @@ export function VideoCard({
   video,
   defaultCompact = false,
   compactVersion = 0,
+  rankBadge,
   onMemberClick,
   onExpand,
   onEdit,
@@ -69,8 +80,28 @@ export function VideoCard({
       : 'bg-neutral-200 text-[#0D0D0D]';
 
   return (
-    <article className="card-brutal rounded-xl overflow-hidden flex flex-col justify-between bg-white">
+    <article
+      className={`card-brutal rounded-xl overflow-hidden flex flex-col justify-between bg-white ${
+        rankBadge?.ringClass ?? ''
+      }`}
+    >
       <div>
+        {rankBadge && (
+          <div className="bg-[#0D0D0D] text-white px-3.5 py-2 flex items-center justify-between border-b-[3px] border-[#0D0D0D]">
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded font-anton text-xs sm:text-sm border border-[#0D0D0D] ${
+                rankBadge.badgeClass || 'bg-white text-[#0D0D0D]'
+              }`}
+            >
+              {rankBadge.isTop1 && <Crown className="w-3.5 h-3.5 shrink-0" />}
+              {rankBadge.label}
+            </span>
+            <span className="font-anton text-sm sm:text-base text-[#FFD600]">
+              {video.score > 0 ? `+${video.score}` : video.score} pts
+            </span>
+          </div>
+        )}
+
         {/* Video Player with Standardized Top Overlay Positions */}
         <DesolaVideoPlayer
           src={video.videoUrl}
@@ -189,10 +220,14 @@ export function VideoCard({
 
               {/* Uploader & Date */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-700 bg-neutral-100 border-2 border-[#0D0D0D]/15 rounded-md px-2.5 py-1.5">
-                <span className="inline-flex items-center gap-1 font-bold text-[#0D0D0D]">
+                <Link
+                  href={`/usuario/${encodeURIComponent(video.uploader.username)}`}
+                  title={`Ver perfil de @${video.uploader.username}`}
+                  className="inline-flex items-center gap-1 font-bold text-[#0D0D0D] hover:underline decoration-2 underline-offset-2"
+                >
                   <User className="w-3.5 h-3.5 text-neutral-700" />
                   Enviado por @{video.uploader.username}
-                </span>
+                </Link>
                 <span className="inline-flex items-center gap-1 text-neutral-500">
                   <Calendar className="w-3 h-3" />
                   {formattedDate}

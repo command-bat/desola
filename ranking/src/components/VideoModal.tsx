@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Trophy, User, Users, X } from 'lucide-react';
 import { VideoItem, VoteUpdate } from '@/types/video';
 import { useAuth } from './AuthProvider';
@@ -66,10 +67,15 @@ export function VideoModal({ video, onClose, onVoteSuccess }: VideoModalProps) {
                 ))}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-neutral-100 border-2 border-[#0D0D0D] px-2.5 py-1 rounded">
+                <Link
+                  href={`/usuario/${encodeURIComponent(video.uploader.username)}`}
+                  onClick={onClose}
+                  title={`Ver perfil de @${video.uploader.username}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold bg-neutral-100 hover:bg-[#FFD600] border-2 border-[#0D0D0D] px-2.5 py-1 rounded transition-colors"
+                >
                   <User className="w-3.5 h-3.5" />
                   Enviado por @{video.uploader.username}
-                </span>
+                </Link>
                 {canViewVoters && (
                   <button
                     type="button"

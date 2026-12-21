@@ -6,12 +6,14 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Flame, LayoutGrid, LogOut, Menu, Rows3, Scissors, ShieldAlert, Trophy, Upload, User, X } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { useCardView } from './CardViewProvider';
+import { useUploadModal } from './UploadModalProvider';
 
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, logout } = useAuth();
   const { isCompactDefault, setCardViewMode } = useCardView();
+  const { isOpen: isUploadOpen, openUploadModal } = useUploadModal();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -20,14 +22,13 @@ export function Navbar() {
     router.refresh();
   };
 
-  const navItems = [
+  const navLinks = [
     { href: '/', label: 'Vídeos', icon: Flame },
     { href: '/ranking', label: 'Ranking', icon: Trophy },
-    { href: '/upload', label: 'Enviar Vídeo', icon: Upload },
   ];
 
   if (user?.role === 'ADMIN') {
-    navItems.push({ href: '/admin', label: 'Admin', icon: ShieldAlert });
+    navLinks.push({ href: '/admin', label: 'Admin', icon: ShieldAlert });
   }
 
   return (
@@ -65,7 +66,7 @@ export function Navbar() {
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-2">
-            {navItems.map((item) => {
+            {navLinks.map((item) => {
               const active = pathname === item.href;
               const Icon = item.icon;
               return (
@@ -83,6 +84,18 @@ export function Navbar() {
                 </Link>
               );
             })}
+            <button
+              type="button"
+              onClick={openUploadModal}
+              className={`flex items-center gap-2 px-3.5 py-2 text-sm font-bold uppercase tracking-wide rounded-md border-2 transition-all ${
+                isUploadOpen
+                  ? 'bg-[#FFD600] text-[#0D0D0D] border-[#FFD600] shadow-[3px_3px_0px_#FFFFFF]'
+                  : 'bg-transparent text-white border-transparent hover:border-[#FFD600] hover:text-[#FFD600]'
+              }`}
+            >
+              <Upload className="w-4 h-4" />
+              Enviar Vídeo
+            </button>
           </nav>
 
           {/* Card View Mode + Auth Desktop */}
@@ -126,15 +139,19 @@ export function Navbar() {
               <div className="h-9 w-28 bg-neutral-800 animate-pulse rounded-md" />
             ) : user ? (
               <div className="flex items-center gap-2.5">
-                <div className="flex items-center gap-2 bg-neutral-900 border-2 border-[#FFD600] px-3 py-1.5 rounded-md">
+                <Link
+                  href={`/usuario/${encodeURIComponent(user.username)}`}
+                  title={`Ver perfil de @${user.username}`}
+                  className="flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 border-2 border-[#FFD600] px-3 py-1.5 rounded-md transition-colors"
+                >
                   <User className="w-4 h-4 text-[#FFD600]" />
-                  <span className="text-sm font-bold text-white">@{user.username}</span>
+                  <span className="text-sm font-bold text-white hover:underline">@{user.username}</span>
                   {user.role === 'ADMIN' && (
                     <span className="bg-[#FFD600] text-[#0D0D0D] text-[10px] font-display px-1.5 py-0.5 rounded uppercase">
                       ADMIN
                     </span>
                   )}
-                </div>
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -176,7 +193,7 @@ export function Navbar() {
         {/* Mobile Menu */}
         {mobileOpen && (
           <div className="md:hidden pb-4 pt-2 border-t border-neutral-800 space-y-2">
-            {navItems.map((item) => {
+            {navLinks.map((item) => {
               const active = pathname === item.href;
               const Icon = item.icon;
               return (
@@ -193,6 +210,19 @@ export function Navbar() {
                 </Link>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                openUploadModal();
+              }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md font-bold uppercase text-sm text-left ${
+                isUploadOpen ? 'bg-[#FFD600] text-[#0D0D0D]' : 'text-white hover:bg-neutral-900'
+              }`}
+            >
+              <Upload className="w-4 h-4" />
+              Enviar Vídeo
+            </button>
 
             <div className="pt-2 border-t border-neutral-800 flex items-center justify-between gap-2 px-1">
               <span className="text-xs font-bold uppercase text-neutral-400">Cards:</span>
@@ -233,7 +263,11 @@ export function Navbar() {
             <div className="pt-2 border-t border-neutral-800">
               {user ? (
                 <div className="flex items-center justify-between px-3 py-2">
-                  <div className="flex items-center gap-2">
+                  <Link
+                    href={`/usuario/${encodeURIComponent(user.username)}`}
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2 hover:underline"
+                  >
                     <User className="w-4 h-4 text-[#FFD600]" />
                     <span className="font-bold text-sm">@{user.username}</span>
                     {user.role === 'ADMIN' && (
@@ -241,7 +275,7 @@ export function Navbar() {
                         ADMIN
                       </span>
                     )}
-                  </div>
+                  </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
