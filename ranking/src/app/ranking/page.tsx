@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  ArrowRight,
   Award,
   ChevronDown,
   ChevronLeft,
@@ -363,7 +364,7 @@ function RankingContent() {
           className="absolute inset-0 opacity-20 bg-cover bg-center pointer-events-none"
           style={{ backgroundImage: "url('/images/banner.jpg')" }}
         />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             <div className="lg:col-span-8 space-y-4">
               <div className="inline-flex items-center gap-1.5 bg-[#0D0D0D] text-[#FFD600] px-3 py-1 rounded-md font-display text-xs uppercase shadow-[3px_3px_0px_#FFFFFF]">
@@ -397,7 +398,19 @@ function RankingContent() {
 
             {/* Ranking Summary Card */}
             <div className="lg:col-span-4">
-              <div className="card-brutal bg-white rounded-xl p-4 space-y-3">
+              <div
+                role="link"
+                tabIndex={0}
+                title="Explorar todos os vídeos"
+                onClick={() => router.push('/')}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    router.push('/');
+                  }
+                }}
+                className="group cursor-pointer card-brutal bg-white rounded-xl p-4 space-y-3 transition-all duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[7px_7px_0px_#0D0D0D] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0D0D0D]"
+              >
                 <div className="flex items-center justify-between border-b-2 border-dashed border-[#0D0D0D]/30 pb-2">
                   <div className="flex items-center gap-2">
                     <span className="font-display text-xs uppercase text-neutral-600">
@@ -413,35 +426,49 @@ function RankingContent() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
-                    <div className="font-anton text-2xl text-[#0D0D0D]">{pagination.total}</div>
-                    <div className="text-[11px] font-bold uppercase text-neutral-600">
+                    <div className="font-anton text-2xl leading-none text-[#0D0D0D]">
+                      {pagination.total}
+                    </div>
+                    <div className="text-[11px] font-bold uppercase text-neutral-600 truncate mt-1">
                       Clipes no Ranking
                     </div>
                   </div>
                   <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
-                    <div className="font-anton text-xl sm:text-2xl text-[#0D0D0D] truncate">
+                    <div className="font-anton text-2xl leading-none text-[#0D0D0D] truncate">
                       {memberFilter === 'all' ? 'Geral' : memberFilter}
                     </div>
-                    <div className="text-[11px] font-bold uppercase text-neutral-600">
+                    <div className="text-[11px] font-bold uppercase text-neutral-600 truncate mt-1">
                       Filtro Atual
                     </div>
                   </div>
                 </div>
 
-                {leader && (
-                  <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs space-y-0.5">
-                    <span className="text-[#FFD600] font-display uppercase block text-[10px]">
-                      #1 Líder Atual ({leader.score > 0 ? `+${leader.score}` : leader.score} pts)
+                <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs min-h-[54px] flex flex-col justify-center">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#FFD600] font-display uppercase text-[10px] truncate">
+                      {leader
+                        ? `#1 Líder Atual (${leader.score > 0 ? `+${leader.score}` : leader.score} pts)`
+                        : '#1 Líder Atual'}
                     </span>
-                    <div className="font-bold line-clamp-1">{leader.title}</div>
-                    <Link
-                      href={`/usuario/${encodeURIComponent(leader.uploader.username)}`}
-                      className="text-[11px] text-[#FFD600] hover:underline inline-block"
-                    >
-                      por @{leader.uploader.username}
-                    </Link>
+                    {leader && (
+                      <Link
+                        href={`/usuario/${encodeURIComponent(leader.uploader.username)}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-[10px] font-bold text-[#FFD600] hover:underline shrink-0"
+                      >
+                        @{leader.uploader.username}
+                      </Link>
+                    )}
                   </div>
-                )}
+                  <span className="font-bold line-clamp-1">
+                    {leader ? leader.title : 'Nenhum clipe neste filtro'}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between pt-1 text-xs font-display uppercase text-[#0D0D0D] group-hover:text-amber-700 transition-colors">
+                  <span>Explorar todos os vídeos</span>
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                </div>
               </div>
             </div>
           </div>

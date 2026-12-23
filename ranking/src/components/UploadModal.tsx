@@ -27,6 +27,7 @@ export function UploadModal({ isOpen, onClose, onUploaded }: UploadModalProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [maxVideoMb, setMaxVideoMb] = useState<number>(150);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,6 +54,24 @@ export function UploadModal({ isOpen, onClose, onUploaded }: UploadModalProps) {
     };
   }, [isOpen, submitting, onClose]);
 
+  useEffect(() => {
+    if (!isOpen || !user) return;
+    let cancelled = false;
+    fetch('/api/blob/upload', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const limit = Number(data.maxVideoMb);
+        if (Number.isFinite(limit) && limit > 0) {
+          setMaxVideoMb(limit);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, user]);
+
   if (!isOpen) return null;
 
   const resetForm = () => {
@@ -73,6 +92,12 @@ export function UploadModal({ isOpen, onClose, onUploaded }: UploadModalProps) {
 
   const handleFileChange = (file: File | null) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (file && file.size > maxVideoMb * 1024 * 1024) {
+      setVideoFile(null);
+      setPreviewUrl(null);
+      setError(`O vídeo excede o limite máximo de ${maxVideoMb} MB.`);
+      return;
+    }
     setVideoFile(file);
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
     setError(null);
@@ -110,6 +135,14 @@ export function UploadModal({ isOpen, onClose, onUploaded }: UploadModalProps) {
       const checkData = await checkRes.json().catch(() => ({}));
       if (!checkRes.ok) {
         setError(checkData.error || 'Sem permissão para enviar clipes.');
+        return;
+      }
+
+      const effectiveMaxMb =
+        Number(checkData.maxVideoMb) > 0 ? Number(checkData.maxVideoMb) : maxVideoMb;
+      setMaxVideoMb(effectiveMaxMb);
+      if (videoFile.size > effectiveMaxMb * 1024 * 1024) {
+        setError(`O vídeo excede o limite máximo de ${effectiveMaxMb} MB.`);
         return;
       }
 
@@ -267,7 +300,7 @@ export function UploadModal({ isOpen, onClose, onUploaded }: UploadModalProps) {
               {/* File Dropzone + Standardized Preview */}
               <div className="space-y-2">
                 <label className="block text-xs font-display uppercase">
-                  Arquivo de Vídeo * (MP4, WebM, MOV — máx. 150 MB)
+                  Arquivo de Vídeo * (MP4, WebM, MOV — máx. {maxVideoMb} MB)
                 </label>
 
                 {!previewUrl ? (

@@ -369,11 +369,18 @@ function HomeFeedContent() {
           className="absolute inset-0 opacity-20 bg-cover bg-center pointer-events-none"
           style={{ backgroundImage: "url('/images/banner.jpg')" }}
         />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-8 space-y-5">
+            <div className="lg:col-span-8 space-y-4">
+              <div className="inline-flex items-center gap-1.5 bg-[#0D0D0D] text-[#FFD600] px-3 py-1 rounded-md font-display text-xs uppercase shadow-[3px_3px_0px_#FFFFFF]">
+                <Flame className="w-3.5 h-3.5" />
+                Galeria de Clipes da Comunidade
+              </div>
               <h1 className="font-anton text-4xl sm:text-5xl lg:text-6xl uppercase tracking-tight text-[#0D0D0D] leading-none">
-                CORTES <span className="bg-white px-2 border-[3px] border-[#0D0D0D] inline-block shadow-[4px_4px_0px_#0D0D0D]">DE SOLA</span>
+                CORTES{' '}
+                <span className="bg-white px-2.5 border-[3px] border-[#0D0D0D] inline-block shadow-[4px_4px_0px_#0D0D0D]">
+                  DE SOLA
+                </span>
               </h1>
 
               <div className="flex flex-wrap gap-3 pt-1">
@@ -417,30 +424,30 @@ function HomeFeedContent() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
-                      <div className="font-anton text-2xl text-[#0D0D0D]">
+                      <div className="font-anton text-2xl leading-none text-[#0D0D0D]">
                         {stats.totalVideos}
                       </div>
-                      <div className="text-[11px] font-bold uppercase text-neutral-600">
+                      <div className="text-[11px] font-bold uppercase text-neutral-600 truncate mt-1">
                         Clipes Enviados
                       </div>
                     </div>
                     <div className="bg-[#FFFDF2] border-2 border-[#0D0D0D] rounded-lg p-3">
-                      <div className="font-anton text-2xl text-[#0D0D0D]">
+                      <div className="font-anton text-2xl leading-none text-[#0D0D0D]">
                         {stats.totalVotes}
                       </div>
-                      <div className="text-[11px] font-bold uppercase text-neutral-600">
+                      <div className="text-[11px] font-bold uppercase text-neutral-600 truncate mt-1">
                         Votos da Comunidade
                       </div>
                     </div>
                   </div>
-                  {stats.topVideoTitle && (
-                    <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs">
-                      <span className="text-[#FFD600] font-display uppercase block text-[10px]">
-                        Clipe #1 do Momento
-                      </span>
-                      <span className="font-bold line-clamp-1">{stats.topVideoTitle}</span>
-                    </div>
-                  )}
+                  <div className="bg-[#0D0D0D] text-white rounded-lg p-2.5 text-xs min-h-[54px] flex flex-col justify-center">
+                    <span className="text-[#FFD600] font-display uppercase block text-[10px]">
+                      Clipe #1 do Momento
+                    </span>
+                    <span className="font-bold line-clamp-1">
+                      {stats.topVideoTitle || 'Nenhum clipe enviado ainda'}
+                    </span>
+                  </div>
                   <div className="flex items-center justify-between pt-1 text-xs font-display uppercase text-[#0D0D0D] group-hover:text-amber-700 transition-colors">
                     <span>Ver ranking completo</span>
                     <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
